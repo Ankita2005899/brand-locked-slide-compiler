@@ -164,6 +164,11 @@
               </div>
 
               <div class="field">
+                <label for="custom-bullets">Optional Custom Bullets (one per line)</label>
+                <textarea id="custom-bullets" rows="2" placeholder="Optional extra bullet points to include as a faculty slide..."></textarea>
+              </div>
+
+              <div class="field">
                 <label for="custom-notes">Optional Summary / Homework Note</label>
                 <textarea id="custom-notes" rows="2" placeholder="Optional announcement or tutorial prompt for the closing slide..."></textarea>
               </div>
@@ -212,6 +217,7 @@
       optDividers: document.getElementById("opt-dividers"),
       optDetails: document.getElementById("opt-details"),
       optSummary: document.getElementById("opt-summary"),
+      customBullets: document.getElementById("custom-bullets"),
       customNotes: document.getElementById("custom-notes"),
       compileForm: document.getElementById("compile-form"),
       btnCompile: document.getElementById("btn-compile"),
@@ -629,6 +635,10 @@
           include_details: els.optDetails.checked,
           max_bullets_per_slide: parseInt(els.maxPerSlide.value, 10) || 5,
           custom_notes: els.customNotes.value.trim(),
+          custom_bullets: els.customBullets.value
+            .split(/\r?\n/)
+            .map((line) => line.trim())
+            .filter(Boolean),
         };
 
         const res = await fetch("/api/compile", {
