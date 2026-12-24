@@ -1084,71 +1084,73 @@
     function buildSlideOrder() {
       const customBullets = getCustomBullets();
       const slides = [];
+      const isImport = state.mode === "import";
+      const doc = state.importedDoc;
+      const data = state.topicPayload;
 
-      if (state.mode === "import") {
-        const doc = state.importedDoc;
-        const chosen = [];
+      const chosen = [];
+      if (isImport) {
         if (doc) {
           doc.main_points.forEach((mp) => {
             mp.subpoints.forEach((sp) => {
-              if (state.importedSelectedIds.has(sp.id)) chosen.push({ mp, sp });
+              if (state.importedSelectedIds.has(sp.id)) chosen.push(sp);
             });
           });
         }
-        slides.push({ label: `Title: ${els.customDeckTitle.value.trim() || doc?.title || "Imported Lecture"}`, isContent: false });
-        if (chosen.length > 0) {
-          if (state.preset === "full_lecture") {
-            slides.push({ label: "Lecture Agenda & Roadmap", isContent: false });
+      } else {
+        state.syllabusMainPoints.forEach((mp) => {
+          mp.subpoints.forEach((sp) => {
+            if (state.selectedPointIds.has(sp.id)) chosen.push(sp);
+          });
+        });
+      }
+
+      const coverTitle =
+        els.customDeckTitle.value.trim() ||
+        (isImport ? doc?.title || "Imported Lecture" : data?.title || "Lecture");
+      slides.push({ label: `Cover: ${coverTitle}`, isContent: false });
+
+      if (chosen.length > 0) {
+        if (state.preset === "full_lecture") {
+          slides.push({ label: "Lecture Agenda & Roadmap", isContent: false });
+          slides.push({
+            label: isImport
+              ? `Section Overview: ${doc?.title || "Document"}`
+              : `Unit ${data.unit_number}: ${data.unit_title}`,
+            isContent: false,
+          });
+        }
+
+        if (state.preset === "revision") {
+          for (let i = 0; i < chosen.length; i += 2) {
+            const pair = chosen.slice(i, i + 2);
+            const names = pair.map((s) => s.label || s.slide_title).join(" + ");
+            slides.push({ label: `Revision: ${names}`, isContent: true });
           }
+        } else {
           const maxBullets = state.preset === "lab_briefing" ? 4 : 5;
-          chosen.forEach(({ sp }) => {
+          chosen.forEach((sp) => {
             const pages = Math.max(1, Math.ceil(((sp.bullets || []).length || 1) / maxBullets));
             const activeImgs = (sp.images || []).filter((im) => im.enabled !== false).length;
             for (let p = 0; p < pages; p += 1) {
               const suffix = pages > 1 ? ` (cont. ${p + 1}/${pages})` : "";
               const imgTag = p === 0 && activeImgs > 0 ? ` [${activeImgs} img]` : "";
-              slides.push({ label: `${sp.slide_title || sp.label}${suffix}${imgTag}`, isContent: true });
+              const prefix = state.preset === "lab_briefing" ? "Lab: " : "";
+              slides.push({ label: `${prefix}${sp.slide_title || sp.label}${suffix}${imgTag}`, isContent: true });
             }
           });
-          if (customBullets.length > 0) {
-            slides.push({ label: `Custom Slide (${customBullets.length} bullets)`, isContent: true });
-          }
-          if (state.preset === "full_lecture" || state.preset === "revision") {
-            slides.push({ label: "Key Takeaways & Q&A", isContent: false });
-          }
         }
-        return { slides, chosenCount: chosen.length, customCount: customBullets.length };
-      }
 
-      // Syllabus mode
-      const data = state.topicPayload;
-      const chosen = [];
-      state.syllabusMainPoints.forEach((mp) => {
-        mp.subpoints.forEach((sp) => {
-          if (state.selectedPointIds.has(sp.id)) chosen.push(sp);
-        });
-      });
-      slides.push({ label: `Title: ${els.customDeckTitle.value.trim() || data?.title || "Lecture"}`, isContent: false });
-
-      if (chosen.length > 0) {
-        if (state.preset === "full_lecture") {
-          slides.push({ label: "Lecture Agenda & Roadmap", isContent: false });
-          slides.push({ label: `Unit ${data.unit_number}: ${data.unit_title}`, isContent: false });
-        }
-        const maxBullets = state.preset === "lab_briefing" ? 4 : 5;
-        chosen.forEach((sp) => {
-          const pages = Math.max(1, Math.ceil(((sp.bullets || []).length || 1) / maxBullets));
-          for (let p = 0; p < pages; p += 1) {
-            const suffix = pages > 1 ? ` (cont. ${p + 1}/${pages})` : "";
-            slides.push({ label: `${sp.slide_title || sp.label}${suffix}`, isContent: true });
-          }
-        });
         if (customBullets.length > 0) {
           slides.push({ label: `Custom Slide (${customBullets.length} bullets)`, isContent: true });
         }
-        if (state.preset === "full_lecture" || state.preset === "revision") {
-          slides.push({ label: "Key Takeaways & Q&A", isContent: false });
-        }
+
+        const closingName = {
+          full_lecture: "Key Takeaways & Q&A",
+          revision: "Exam Rapid-Recall & Formula Sheet",
+          lab_briefing: "Hands-On Lab Steps & Checklist",
+        }[state.preset] || "Summary";
+        slides.push({ label: closingName, isContent: false });
       }
 
       return { slides, chosenCount: chosen.length, customCount: customBullets.length };

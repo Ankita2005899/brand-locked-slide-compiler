@@ -448,32 +448,6 @@ def generate_deck(payload: GenerateDeckRequest, background_tasks: BackgroundTask
     if not LOGO_PATH.exists():
         generate_college_logo(LOGO_PATH)
 
-    preset = payload.deck_preset.lower()
-    if preset in ("lab_briefing", "compact", "quick"):
-        include_agenda = False
-        include_unit_dividers = False
-        include_summary = False
-        include_details = True
-        max_bullets = 4 if preset == "lab_briefing" else 5
-    elif preset == "revision":
-        include_agenda = False
-        include_unit_dividers = False
-        include_summary = True
-        include_details = True
-        max_bullets = 5
-    elif preset in ("full_lecture", "detailed", "lecture"):
-        include_agenda = True
-        include_unit_dividers = True
-        include_summary = True
-        include_details = True
-        max_bullets = 5 if preset == "full_lecture" else 4
-    else:  # standard / full
-        include_agenda = True
-        include_unit_dividers = False
-        include_summary = True
-        include_details = True
-        max_bullets = 5
-
     # Mode A: Imported Document (with optional inline edits from Column 2)
     if payload.doc_id:
         cached = load_cached_document(payload.doc_id)
@@ -535,7 +509,6 @@ def generate_deck(payload: GenerateDeckRequest, background_tasks: BackgroundTask
             "semester": f"Imported {cached.get('doc_type', '').upper()}",
         }
         selected_units = [{"unit_number": 1, "title": lecture_title, "topics": filtered_topics}]
-        include_unit_dividers = False
 
     # Mode B: Pre-loaded Syllabus Bank (topic_id)
     elif payload.topic_id:
@@ -592,11 +565,7 @@ def generate_deck(payload: GenerateDeckRequest, background_tasks: BackgroundTask
         instructor_name=payload.faculty_name,
         lecture_date=payload.lecture_date,
         logo_path=LOGO_PATH,
-        include_agenda=include_agenda,
-        include_unit_dividers=include_unit_dividers,
-        include_summary=include_summary,
-        include_details=include_details,
-        max_bullets_per_slide=max_bullets,
+        deck_preset=payload.deck_preset,
         custom_notes=payload.custom_notes,
         custom_bullets=payload.custom_bullets,
     )
