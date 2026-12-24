@@ -80,9 +80,14 @@ MAX_LINES_WITH_CALLOUT = 12
 MAX_LINES_NO_CALLOUT = 15
 
 
+def _rgb_hex(c: RGBColor) -> str:
+    return f"#{str(c)}"
+
+
 PRESET_THEMES: dict[str, dict[str, Any]] = {
-    "full_lecture": {
+    "lecture": {
         "label": "FULL LECTURE",
+        "theme_name": "Executive Navy Lecture",
         "cover_is_light": False,
         "header_is_light": False,
         "primary": RGBColor(29, 78, 216),             # #1D4ED8
@@ -112,6 +117,7 @@ PRESET_THEMES: dict[str, dict[str, Any]] = {
     },
     "revision": {
         "label": "REVISION BRIEF",
+        "theme_name": "Pure White Amber Revision",
         "cover_is_light": True,
         "header_is_light": True,
         "primary": RGBColor(180, 83, 9),              # #B45309
@@ -139,8 +145,9 @@ PRESET_THEMES: dict[str, dict[str, Any]] = {
         "cover_card_heading": "RAPID REVISION FOCUS & KEY CONCEPTS",
         "callout_heading": "EXAM RAPID-RECALL TAKEAWAY",
     },
-    "lab_briefing": {
+    "practical": {
         "label": "LAB BRIEFING",
+        "theme_name": "Cool Mint-Teal Practical",
         "cover_is_light": False,
         "header_is_light": False,
         "primary": RGBColor(15, 118, 110),            # #0F766E cool teal accent
@@ -169,16 +176,34 @@ PRESET_THEMES: dict[str, dict[str, Any]] = {
         "callout_heading": "LAB CHECK / KEY TAKEAWAY",
     },
 }
-PRESET_THEMES["practical"] = PRESET_THEMES["lab_briefing"]
+PRESET_THEMES["full_lecture"] = PRESET_THEMES["lecture"]
+PRESET_THEMES["lab_briefing"] = PRESET_THEMES["practical"]
 
 
 def normalize_preset(deck_preset: str | None) -> str:
-    raw = (deck_preset or "full_lecture").strip().lower()
+    raw = (deck_preset or "lecture").strip().lower()
     if raw == "revision":
         return "revision"
     if raw in ("lab_briefing", "practical", "compact", "quick"):
-        return "lab_briefing"
-    return "full_lecture"
+        return "practical"
+    if raw in ("full_lecture", "lecture", "detailed", "full", "standard"):
+        return "lecture"
+    return "lecture"
+
+
+def resolve_preset_diagnostics(deck_preset: str | None) -> dict[str, str]:
+    normalized = normalize_preset(deck_preset)
+    theme = PRESET_THEMES[normalized]
+    cover_bg = theme["cover_bg_solid"] if theme.get("cover_is_light") else theme["cover_grad_start"]
+    return {
+        "raw_preset": (deck_preset or "").strip() or "default",
+        "normalized_preset": normalized,
+        "theme_name": str(theme["theme_name"]),
+        "theme_label": str(theme["label"]),
+        "cover_background_hex": _rgb_hex(cover_bg),
+        "content_background_hex": _rgb_hex(theme["canvas_bg"]),
+        "accent_hex": _rgb_hex(theme["primary"]),
+    }
 
 
 def _fit_image_box(img_path: Path, max_width: float, max_height: float) -> tuple[float, float]:
@@ -383,7 +408,7 @@ def _add_content_chrome(
     theme: dict[str, Any] | None = None,
 ) -> None:
     """Mode-aware canvas background, clean header bar, borderless logo, and left vertical accent stripe."""
-    t = theme or PRESET_THEMES["full_lecture"]
+    t = theme or PRESET_THEMES["lecture"]
     canvas_bg = t["canvas_bg"]
     header_bg = t["header_bg"]
     line_accent = t["primary"]
@@ -551,7 +576,7 @@ def _render_bullet_card_slide(
     theme: dict[str, Any] | None = None,
 ) -> Any:
     """Full-bleed edge-to-edge content slide with hairline rows or full-height 2-column image split."""
-    t = theme or PRESET_THEMES["full_lecture"]
+    t = theme or PRESET_THEMES["lecture"]
     t_primary = t["primary"]
     t_dark = t["dark_heading"]
     t_tint = t["soft_tint"]
@@ -903,19 +928,26 @@ def compile_lecture_pptx(
     prs.slide_height = SLIDE_HEIGHT
     blank_layout = prs.slide_layouts[6]
 
-    preset = normalize_preset(deck_preset)
+    diag = resolve_preset_diagnostics(deck_preset)
+    preset = diag["normalized_preset"]
     theme = PRESET_THEMES[preset]
     t_primary = theme["primary"]
     t_dark = theme["dark_heading"]
     t_tint = theme["soft_tint"]
-    preset_badges = {k: v["label"] for k, v in PRESET_THEMES.items() if k != "practical"}
+    preset_badges = {k: PRESET_THEMES[k]["label"] for k in ("lecture", "revision", "practical")}
+    print(
+        f"[SlideVault] Active preset: raw={diag['raw_preset']!r} -> normalized={preset!r} | "
+        f"theme={diag['theme_name']!r} | cover_bg={diag['cover_background_hex']} | "
+        f"content_bg={diag['content_background_hex']} | accent={diag['accent_hex']}",
+        flush=True,
+    )
 
     if preset == "revision":
         use_agenda = False if include_agenda is None else include_agenda
         use_dividers = False if include_unit_dividers is None else include_unit_dividers
         use_summary = True if include_summary is None else include_summary
         bullet_cap = max_bullets_per_slide or 4
-    elif preset == "lab_briefing":
+    elif preset == "practical":
         use_agenda = False if include_agenda is None else include_agenda
         use_dividers = False if include_unit_dividers is None else include_unit_dividers
         use_summary = True if include_summary is None else include_summary
@@ -1309,10 +1341,10 @@ def compile_lecture_pptx(
                     note_parts.append("Full Bullet Reference:\n" + "\n".join(f"- {b}" for b in raw_bullets))
                 full_speaker_note = "\n\n".join(note_parts)
 
-                step_tag = "STEP" if preset == "lab_briefing" else ("R" if preset == "revision" else "")
+                step_tag = "STEP" if preset == "practical" else ("R" if preset == "revision" else "")
                 callout_lbl = (
                     "Formula / Reference"
-                    if ("=" in formula_or_note and preset != "lab_briefing")
+                    if ("=" in formula_or_note and preset != "practical")
                     else theme["callout_heading"]
                 )
 
@@ -1376,7 +1408,7 @@ def compile_lecture_pptx(
                 callout_title="Faculty Reference Note",
                 callout_text=custom_callout if is_last_page else "",
                 speaker_notes=custom_note_text,
-                step_prefix="STEP" if preset == "lab_briefing" else "",
+                step_prefix="STEP" if preset == "practical" else "",
                 theme=theme,
             )
             running_idx += len(b_chunk)
@@ -1388,19 +1420,19 @@ def compile_lecture_pptx(
     if use_summary:
         sum_slide = prs.slides.add_slide(blank_layout)
         closing_bc = {
-            "full_lecture": "Lecture Summary & Q&A",
+            "lecture": "Lecture Summary & Q&A",
             "revision": "Rapid-Recall Formula Sheet",
-            "lab_briefing": "Hands-On Lab Steps & Checklist",
+            "practical": "Hands-On Lab Steps & Checklist",
         }[preset]
         closing_heading = {
-            "full_lecture": "Key Takeaways & Discussion",
+            "lecture": "Key Takeaways & Discussion",
             "revision": "Exam Rapid-Recall & Formula Sheet",
-            "lab_briefing": "Hands-On Lab Execution Checklist",
+            "practical": "Hands-On Lab Execution Checklist",
         }[preset]
         left_card_title = {
-            "full_lecture": "Concepts Covered in This Session",
+            "lecture": "Concepts Covered in This Session",
             "revision": "Key Equations & Memory Anchors",
-            "lab_briefing": "Lab Milestones to Verify",
+            "practical": "Lab Milestones to Verify",
         }[preset]
 
         _add_content_chrome(
@@ -1454,7 +1486,7 @@ def compile_lecture_pptx(
             sp = item["sp"]
             if preset == "revision" and sp.get("formula_or_note"):
                 r.text = f"◆  {sp.get('label')}: {sp.get('formula_or_note')}"
-            elif preset == "lab_briefing":
+            elif preset == "practical":
                 r.text = f"[ ]  Step {idx + 1}: {sp.get('slide_title') or sp.get('label', '')}"
             else:
                 r.text = f"■  {sp.get('slide_title') or sp.get('label', '')}"
@@ -1468,13 +1500,13 @@ def compile_lecture_pptx(
             1.15,
             SLIDE_WIDTH_IN - split_x - 0.72,
             0.40,
-            "Lab Submission & Notes" if preset == "lab_briefing" else "Faculty Notes & Next Steps",
+            "Lab Submission & Notes" if preset == "practical" else "Faculty Notes & Next Steps",
             font_size=17,
             bold=True,
             color=t_dark,
         )
         default_closing = {
-            "full_lecture": (
+            "lecture": (
                 "• Review today's selected concepts and derivations.\n"
                 "• Attempt tutorial problems before next session.\n"
                 "• Office hours & Q&A available after lecture."
@@ -1484,7 +1516,7 @@ def compile_lecture_pptx(
                 "• Compare trade-offs & edge cases across units.\n"
                 "• Solve past-paper questions under timed conditions."
             ),
-            "lab_briefing": (
+            "practical": (
                 "• Complete each checklist step in your local IDE.\n"
                 "• Verify outputs against sample test cases.\n"
                 "• Submit code + screenshots before lab deadline."

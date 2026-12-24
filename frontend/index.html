@@ -1886,6 +1886,11 @@
         const match = disposition.match(/filename="?([^"]+)"?/i);
         const filename = match ? match[1] : "SlideVault_Deck.pptx";
 
+        const resolvedPreset = res.headers.get("X-SlideVault-Preset") || state.preset;
+        const resolvedTheme = res.headers.get("X-SlideVault-Theme-Name") || "";
+        const resolvedBg = res.headers.get("X-SlideVault-Content-Background") || "";
+        console.info("[SlideVault] Compiled deck", { resolvedPreset, resolvedTheme, resolvedBg, filename });
+
         const url = URL.createObjectURL(blob);
         const a = document.createElement("a");
         a.href = url;
@@ -1895,7 +1900,8 @@
         a.remove();
         URL.revokeObjectURL(url);
 
-        showToast(`Downloaded "${filename}" (${chosenIds.length} sub-points compiled).`);
+        const themeInfo = resolvedTheme ? ` • ${resolvedPreset} (${resolvedTheme}, bg ${resolvedBg})` : "";
+        showToast(`Downloaded "${filename}" (${chosenIds.length} sub-points${themeInfo}).`);
       } catch (err) {
         showToast(`Generation failed: ${err.message}`, true);
       } finally {

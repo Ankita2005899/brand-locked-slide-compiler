@@ -32,7 +32,7 @@ from backend.doc_importer import (
     save_doc_to_bank_store,
 )
 from backend.point_map import render_point_map_png
-from backend.pptx_compiler import compile_lecture_pptx, compile_topic_pptx
+from backend.pptx_compiler import compile_lecture_pptx, compile_topic_pptx, resolve_preset_diagnostics
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 DATA_PATH = BASE_DIR / "data" / "syllabus_bank.json"
@@ -684,6 +684,14 @@ def generate_deck(payload: GenerateDeckRequest, background_tasks: BackgroundTask
         except ValueError:
             formatted_date = raw_date
 
+    preset_diag = resolve_preset_diagnostics(payload.deck_preset)
+    print(
+        f"[SlideVault] /api/generate-deck preset={preset_diag['normalized_preset']} "
+        f"theme={preset_diag['theme_name']} cover_bg={preset_diag['cover_background_hex']} "
+        f"content_bg={preset_diag['content_background_hex']} accent={preset_diag['accent_hex']}",
+        flush=True,
+    )
+
     pptx_stream = compile_lecture_pptx(
         institution=institution,
         course=course,
@@ -692,7 +700,7 @@ def generate_deck(payload: GenerateDeckRequest, background_tasks: BackgroundTask
         instructor_name=payload.faculty_name,
         lecture_date=formatted_date,
         logo_path=LOGO_PATH,
-        deck_preset=payload.deck_preset,
+        deck_preset=preset_diag["normalized_preset"],
         custom_notes=payload.custom_notes,
         custom_bullets=payload.custom_bullets,
     )
@@ -709,6 +717,17 @@ def generate_deck(payload: GenerateDeckRequest, background_tasks: BackgroundTask
         path=tmp_path,
         media_type="application/vnd.openxmlformats-officedocument.presentationml.presentation",
         filename=download_name,
+        headers={
+            "X-SlideVault-Preset": preset_diag["normalized_preset"],
+            "X-SlideVault-Theme-Name": preset_diag["theme_name"],
+            "X-SlideVault-Cover-Background": preset_diag["cover_background_hex"],
+            "X-SlideVault-Content-Background": preset_diag["content_background_hex"],
+            "X-SlideVault-Accent": preset_diag["accent_hex"],
+            "Access-Control-Expose-Headers": (
+                "X-SlideVault-Preset, X-SlideVault-Theme-Name, X-SlideVault-Cover-Background, "
+                "X-SlideVault-Content-Background, X-SlideVault-Accent, Content-Disposition"
+            ),
+        },
     )
 
 
