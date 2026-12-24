@@ -119,10 +119,20 @@ class TopicIn(BaseModel):
 
 
 class AdminTopicCreateIn(BaseModel):
-    """Add a new topic (course_id + unit_id + title) or append sub-point(s) to an existing topic_id."""
+    """Add a new topic (optionally creating course/unit inline) or append sub-point(s) to topic_id."""
     course_id: str | None = None
     unit_id: str | None = None
     topic_id: str | None = None
+    # Optional inline new course fields (used when course_id is omitted or '__new__')
+    course_code: str | None = Field(None, max_length=30)
+    course_title: str | None = Field(None, max_length=200)
+    semester: str = Field("", max_length=80)
+    department: str = Field("", max_length=180)
+    footer_text: str = Field("", max_length=220)
+    # Optional inline new unit fields (used when unit_id is omitted or '__new__')
+    unit_number: int = Field(1, ge=1, le=50)
+    unit_title: str | None = Field(None, max_length=200)
+    # Topic fields
     title: str | None = Field(None, max_length=200)
     learning_objective: str = Field("", max_length=400)
     subpoints: list[SubpointIn] = Field(default_factory=list)
@@ -403,8 +413,9 @@ def generate_deck(payload: GenerateDeckRequest, background_tasks: BackgroundTask
 
 @app.post("/api/admin/topic", status_code=201)
 def admin_add_topic_or_subpoint(payload: AdminTopicCreateIn) -> dict[str, Any]:
-    """Safely add a new topic (when course_id+unit_id+title are given) or append sub-point(s) to an existing topic."""
+    """Safely add a new Course/Unit/Topic or append sub-point(s) into data/syllabus_bank.json."""
     bank = _load_bank()
+    inst = bank.get("institution", {})
     incoming_subpoints = list(payload.subpoints)
     if payload.subpoint is not None:
         incoming_subpoints.append(payload.subpoint)
@@ -422,15 +433,58 @@ def admin_add_topic_or_subpoint(payload: AdminTopicCreateIn) -> dict[str, Any]:
         _save_bank(bank)
         return {"status": "subpoints_added", "topic_id": payload.topic_id, "added": added, "topic": topic}
 
-    # Case 2: Create a brand-new topic under course_id + unit_id
-    if not payload.course_id or not payload.unit_id or not (payload.title or "").strip():
-        raise HTTPException(
-            status_code=400,
-            detail="Provide either 'topic_id' (to add sub-points) or 'course_id', 'unit_id', and 'title' (to create a new topic).",
-        )
-    course = _find_course(bank, payload.course_id)
-    unit = _find_unit(course, payload.unit_id)
-    topic_id = _slug_id(f"{payload.unit_id}-t")
+    if not (payload.title or "").strip():
+        raise HTTPException(status_code=400, detail="Topic 'title' is required.")
+
+    # Resolve or create Course
+    created_course = False
+    if payload.course_id and payload.course_id != "__new__":
+        course = _find_course(bank, payload.course_id)
+    else:
+        if not (payload.course_code or "").strip() or not (payload.course_title or "").strip():
+            raise HTTPException(
+                status_code=400,
+                detail="Provide an existing 'course_id' or new 'course_code' and 'course_title'.",
+            )
+        code_clean = payload.course_code.strip().upper()
+        cid = re.sub(r"[^a-z0-9]+", "", code_clean.lower()) or _slug_id("course")
+        if any(c.get("id") == cid for c in bank.get("courses", [])):
+            cid = f"{cid}-{uuid.uuid4().hex[:4]}"
+        course = {
+            "id": cid,
+            "course_code": code_clean,
+            "title": payload.course_title.strip(),
+            "semester": payload.semester.strip(),
+            "department": payload.department.strip() or inst.get("department", ""),
+            "footer_text": payload.footer_text.strip()
+            or f"{code_clean} | {payload.course_title.strip()} — {inst.get('name', '')}",
+            "units": [],
+        }
+        bank.setdefault("courses", []).append(course)
+        created_course = True
+
+    # Resolve or create Unit
+    created_unit = False
+    if payload.unit_id and payload.unit_id != "__new__":
+        unit = _find_unit(course, payload.unit_id)
+    else:
+        if not (payload.unit_title or "").strip():
+            raise HTTPException(
+                status_code=400,
+                detail="Provide an existing 'unit_id' or a new 'unit_title'.",
+            )
+        uid = _slug_id(f"{course['id']}-u{payload.unit_number}")
+        unit = {
+            "id": uid,
+            "unit_number": payload.unit_number,
+            "title": payload.unit_title.strip(),
+            "topics": [],
+        }
+        course.setdefault("units", []).append(unit)
+        course["units"].sort(key=lambda u: u.get("unit_number", 0))
+        created_unit = True
+
+    topic_id = _slug_id(f"{unit['id']}-t")
     new_topic = {
         "id": topic_id,
         "title": payload.title.strip(),
@@ -439,7 +493,14 @@ def admin_add_topic_or_subpoint(payload: AdminTopicCreateIn) -> dict[str, Any]:
     }
     unit.setdefault("topics", []).append(new_topic)
     _save_bank(bank)
-    return {"status": "topic_created", "topic": new_topic}
+    return {
+        "status": "topic_created",
+        "course_id": course["id"],
+        "unit_id": unit["id"],
+        "created_course": created_course,
+        "created_unit": created_unit,
+        "topic": new_topic,
+    }
 
 
 @app.post("/api/admin/logo")
