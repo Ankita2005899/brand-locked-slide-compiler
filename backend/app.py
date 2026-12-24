@@ -22,6 +22,7 @@ from pydantic import BaseModel, Field
 
 from assets.generate_logo import generate_college_logo
 from backend.doc_importer import (
+    CACHE_ROOT,
     delete_bank_doc,
     enrich_subpoints_for_deck,
     find_points_in_cached_doc,
@@ -34,6 +35,15 @@ from backend.doc_importer import (
 from backend.interactive_deck import compile_interactive_html
 from backend.point_map import render_point_map_png
 from backend.pptx_compiler import compile_lecture_pptx, compile_topic_pptx, resolve_preset_diagnostics
+from backend.storage_manager import (
+    delete_stored_ppt,
+    extract_ppt_slides_preview,
+    get_ppt_record_and_path,
+    launch_local_file,
+    list_stored_ppts,
+    resolve_uploaded_doc_file,
+    save_generated_ppt,
+)
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 DATA_PATH = BASE_DIR / "data" / "syllabus_bank.json"
@@ -239,6 +249,7 @@ class GenerateDeckRequest(BaseModel):
     lecture_date: str = Field("", max_length=60)
     custom_notes: str = Field("", max_length=800)
     include_slide_jumps: bool = False
+    save_to_storage: bool = True
 
 
 class CompileRequest(BaseModel):
@@ -758,9 +769,32 @@ def generate_deck(payload: GenerateDeckRequest, background_tasks: BackgroundTask
 
     safe_slug = re.sub(r"[^A-Za-z0-9_-]+", "_", f"{course_code}_{lecture_title}").strip("_")
     download_name = f"{safe_slug[:60] or 'Lecture_Deck'}.pptx"
+    pptx_bytes = pptx_stream.getvalue()
+
+    resp_headers = _diagnostic_headers(preset_diag)
+    if payload.save_to_storage:
+        src_doc_name = ""
+        if payload.doc_id:
+            src_doc = load_cached_document(payload.doc_id)
+            if src_doc:
+                src_doc_name = src_doc.get("filename") or src_doc.get("title") or ""
+        saved_ppt = save_generated_ppt(
+            pptx_bytes=pptx_bytes,
+            filename=download_name,
+            title=lecture_title,
+            chapter=course.get("title", ""),
+            faculty_name=payload.faculty_name,
+            course_code=course_code,
+            department=course.get("department") or institution.get("department", ""),
+            preset=preset_diag["normalized_preset"],
+            theme_name=preset_diag["theme_name"],
+            source_doc_id=payload.doc_id or "",
+            source_doc_name=src_doc_name,
+        )
+        resp_headers["X-SlideVault-PPT-Id"] = saved_ppt["ppt_id"]
 
     with tempfile.NamedTemporaryFile(delete=False, suffix=".pptx") as tmp:
-        tmp.write(pptx_stream.getvalue())
+        tmp.write(pptx_bytes)
         tmp_path = Path(tmp.name)
 
     background_tasks.add_task(_cleanup_file, tmp_path)
@@ -768,7 +802,7 @@ def generate_deck(payload: GenerateDeckRequest, background_tasks: BackgroundTask
         path=tmp_path,
         media_type="application/vnd.openxmlformats-officedocument.presentationml.presentation",
         filename=download_name,
-        headers=_diagnostic_headers(preset_diag),
+        headers=resp_headers,
     )
 
 
@@ -1142,9 +1176,155 @@ def serve_logo() -> FileResponse:
     )
 
 
+# ---------------------------------------------------------------------------
+# Persistent Storage & History Endpoints (Documents + Generated PPTs)
+# ---------------------------------------------------------------------------
+
+@app.get("/api/storage")
+def get_storage_catalog() -> dict[str, Any]:
+    """Return full table rows for all uploaded documents and all generated PPTs."""
+    docs_out: list[dict[str, Any]] = []
+    for doc in list_bank_docs():
+        doc_id = str(doc.get("doc_id") or "")
+        raw_file = resolve_uploaded_doc_file(doc_id, doc, CACHE_ROOT)
+        fsize = doc.get("file_size") or (raw_file.stat().st_size if raw_file else 0)
+        docs_out.append(
+            {
+                "doc_id": doc_id,
+                "filename": doc.get("filename", ""),
+                "title": doc.get("title", ""),
+                "doc_type": str(doc.get("doc_type", "")).upper(),
+                "uploaded_at": doc.get("created_at", ""),
+                "main_points_count": doc.get("main_points_count", 0),
+                "subpoints_count": doc.get("subpoints_count", 0),
+                "media_count": len(doc.get("media", []) or []),
+                "file_size": fsize,
+                "has_raw_file": raw_file is not None,
+                "open_url": f"/api/storage/doc/{doc_id}/open",
+                "download_url": f"/api/storage/doc/{doc_id}/open?download=1",
+                "launch_url": f"/api/storage/doc/{doc_id}/launch",
+            }
+        )
+
+    ppts_out = list_stored_ppts()
+    return {
+        "documents": docs_out,
+        "ppts": ppts_out,
+        "total_docs": len(docs_out),
+        "total_ppts": len(ppts_out),
+        "total_slides": sum(int(p.get("slide_count") or 0) for p in ppts_out),
+    }
+
+
+@app.get("/api/storage/ppt/{ppt_id}/slides")
+def get_stored_ppt_slides(ppt_id: str) -> dict[str, Any]:
+    """Return the complete slide-by-slide visual & text breakdown of a stored PPTX."""
+    found = get_ppt_record_and_path(ppt_id)
+    if found is None:
+        raise HTTPException(status_code=404, detail="Stored PPT not found.")
+    rec, pptx_path = found
+    slides = extract_ppt_slides_preview(pptx_path)
+    return {
+        "ppt": {
+            **rec,
+            "open_url": f"/api/storage/ppt/{ppt_id}/open",
+            "download_url": f"/api/storage/ppt/{ppt_id}/open?download=1",
+            "launch_url": f"/api/storage/ppt/{ppt_id}/launch",
+        },
+        "slides": slides,
+    }
+
+
+@app.get("/api/storage/ppt/{ppt_id}/open")
+def open_stored_ppt(ppt_id: str, download: int = 0) -> FileResponse:
+    """Serve the stored .pptx file (inline or attachment download)."""
+    found = get_ppt_record_and_path(ppt_id)
+    if found is None:
+        raise HTTPException(status_code=404, detail="Stored PPT not found.")
+    rec, pptx_path = found
+    disp = "attachment" if download else "inline"
+    fname = rec.get("filename") or pptx_path.name
+    return FileResponse(
+        path=pptx_path,
+        media_type="application/vnd.openxmlformats-officedocument.presentationml.presentation",
+        headers={"Content-Disposition": f'{disp}; filename="{fname}"'},
+    )
+
+
+@app.post("/api/storage/ppt/{ppt_id}/launch")
+def launch_stored_ppt(ppt_id: str) -> dict[str, Any]:
+    """Open a verified stored PPT directly in the local default application (PowerPoint)."""
+    found = get_ppt_record_and_path(ppt_id)
+    if found is None:
+        raise HTTPException(status_code=404, detail="Stored PPT not found.")
+    rec, pptx_path = found
+    opened = launch_local_file(pptx_path)
+    return {
+        "status": "opened" if opened else "fallback_download",
+        "filename": rec.get("filename") or pptx_path.name,
+        "download_url": f"/api/storage/ppt/{ppt_id}/open?download=1",
+    }
+
+
+@app.delete("/api/storage/ppt/{ppt_id}")
+def remove_stored_ppt(ppt_id: str) -> dict[str, Any]:
+    if not delete_stored_ppt(ppt_id):
+        raise HTTPException(status_code=404, detail="Stored PPT not found.")
+    return {"status": "deleted", "ppt_id": ppt_id}
+
+
+@app.get("/api/storage/doc/{doc_id}/open")
+def open_stored_doc(doc_id: str, download: int = 0) -> FileResponse:
+    """Serve an uploaded document file inline (for PDF/MD) or as attachment."""
+    doc = load_cached_document(doc_id)
+    if doc is None:
+        raise HTTPException(status_code=404, detail="Uploaded document not found.")
+    raw_file = resolve_uploaded_doc_file(doc_id, doc, CACHE_ROOT)
+    if raw_file is None:
+        raise HTTPException(status_code=404, detail="Original uploaded file is not available on disk.")
+
+    ext = str(doc.get("doc_type") or raw_file.suffix.lstrip(".")).lower()
+    mime_map = {
+        "pdf": "application/pdf",
+        "md": "text/plain; charset=utf-8",
+        "pptx": "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+        "docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+    }
+    media_type = mime_map.get(ext, "application/octet-stream")
+    disp = "attachment" if (download or ext in ("pptx", "docx")) else "inline"
+    fname = doc.get("filename") or raw_file.name
+    return FileResponse(
+        path=raw_file,
+        media_type=media_type,
+        headers={"Content-Disposition": f'{disp}; filename="{fname}"'},
+    )
+
+
+@app.post("/api/storage/doc/{doc_id}/launch")
+def launch_stored_doc(doc_id: str) -> dict[str, Any]:
+    """Open a verified uploaded document directly in the local default application."""
+    doc = load_cached_document(doc_id)
+    if doc is None:
+        raise HTTPException(status_code=404, detail="Uploaded document not found.")
+    raw_file = resolve_uploaded_doc_file(doc_id, doc, CACHE_ROOT)
+    if raw_file is None:
+        raise HTTPException(status_code=404, detail="Original uploaded file is not available on disk.")
+    opened = launch_local_file(raw_file)
+    return {
+        "status": "opened" if opened else "fallback_browser",
+        "filename": doc.get("filename") or raw_file.name,
+        "open_url": f"/api/storage/doc/{doc_id}/open",
+    }
+
+
 @app.get("/admin")
 def serve_admin_alias() -> FileResponse:
     return FileResponse(FRONTEND_DIR / "admin.html")
+
+
+@app.get("/storage")
+def serve_storage_alias() -> FileResponse:
+    return FileResponse(FRONTEND_DIR / "storage.html")
 
 
 app.mount("/", StaticFiles(directory=str(FRONTEND_DIR), html=True), name="frontend")

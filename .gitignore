@@ -14,7 +14,10 @@ env/
 .DS_Store
 Thumbs.db
 
-# Extracted document session media
+# Extracted document session media & generated storage artifacts
 media/
+data/generated_ppts/
+data/uploads/
+data/storage_index.json
 
 assets/point_map_preview.png

@@ -767,6 +767,14 @@ def save_doc_to_bank_store(
     store = _load_bank_store()
     store["documents"].insert(0, record)
     _save_bank_store(store)
+
+    # Permanently archive raw uploaded document bytes under data/uploads/<doc_id>/
+    uploads_dir = BASE_DIR / "data" / "uploads" / record["doc_id"]
+    uploads_dir.mkdir(parents=True, exist_ok=True)
+    safe_orig = re.sub(r"[^A-Za-z0-9._-]+", "_", Path(record["filename"]).name).strip("_") or f"document.{record['doc_type']}"
+    (uploads_dir / safe_orig).write_bytes(raw_bytes)
+    record["file_size"] = len(raw_bytes)
+    _save_bank_store(store)
     return record
 
 
@@ -785,6 +793,7 @@ def delete_bank_doc(doc_id: str) -> bool:
     _save_bank_store(store)
     shutil.rmtree(MEDIA_ROOT / doc_id, ignore_errors=True)
     shutil.rmtree(CACHE_ROOT / doc_id, ignore_errors=True)
+    shutil.rmtree(BASE_DIR / "data" / "uploads" / doc_id, ignore_errors=True)
     return True
 
 

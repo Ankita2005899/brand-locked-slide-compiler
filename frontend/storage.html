@@ -1,0 +1,577 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SlideVault — Stored Documents &amp; PPT History</title>
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand-lockup">
+        <div class="brand-logo-wrap">
+          <img id="nav-logo" src="/assets/college_logo.png" alt="College Badge" />
+        </div>
+        <div>
+          <h1 class="brand-title">SlideVault — Document &amp; PPT Storage</h1>
+          <p class="brand-subtitle">Complete History of Uploaded Documents &amp; Generated PPT Decks</p>
+        </div>
+      </div>
+
+      <nav class="nav-actions">
+        <span class="offline-pill" title="All uploaded documents and created PPTs are stored locally">
+          <span class="offline-dot"></span>
+          Offline Storage Active
+        </span>
+        <a href="/" class="nav-link">Slide Compiler</a>
+        <a href="/admin.html" class="nav-link">Admin Bank</a>
+        <a href="/storage.html" class="nav-link active">Storage</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="container">
+    <!-- Summary Stats -->
+    <section class="storage-stats-grid">
+      <div class="storage-stat-card">
+        <span class="storage-stat-label">Created PPT Decks</span>
+        <span class="storage-stat-value" id="stat-ppts">0</span>
+      </div>
+      <div class="storage-stat-card is-accent">
+        <span class="storage-stat-label">Uploaded Documents</span>
+        <span class="storage-stat-value" id="stat-docs">0</span>
+      </div>
+      <div class="storage-stat-card">
+        <span class="storage-stat-label">Total Slides Stored</span>
+        <span class="storage-stat-value" id="stat-slides">0</span>
+      </div>
+    </section>
+
+    <!-- Toolbar: Tabs + Search + Refresh -->
+    <div class="storage-toolbar">
+      <div class="storage-tabs" role="tablist">
+        <button type="button" class="storage-tab-btn active" data-filter="all">All Storage</button>
+        <button type="button" class="storage-tab-btn" data-filter="ppts">Created PPTs</button>
+        <button type="button" class="storage-tab-btn" data-filter="docs">Uploaded Documents</button>
+      </div>
+
+      <div style="display:flex;gap:0.6rem;align-items:center;flex:1;justify-content:flex-end;flex-wrap:wrap;">
+        <input type="text" id="storage-search" class="storage-search" placeholder="Search PPT name, document, faculty, or date..." />
+        <button type="button" class="btn btn-outline btn-sm" id="btn-refresh-storage">Refresh</button>
+      </div>
+    </div>
+
+    <div class="status-banner" id="storage-status" style="margin-bottom:1rem;"></div>
+
+    <!-- Section 1: Created PPTs Row & Column Table -->
+    <section class="card" id="ppts-section" style="margin-bottom:1.35rem;">
+      <div class="card-header">
+        <div>
+          <h2>Created PPT Presentations</h2>
+          <p class="muted" style="margin:0.15rem 0 0;font-size:0.82rem;">
+            Click any PPT name to view its entire slide deck inside SlideVault, or click the file link below it to open the PPT.
+          </p>
+        </div>
+        <span class="bullet-count-pill" id="ppts-count-pill">0 PPTs</span>
+      </div>
+      <div class="storage-table-wrap">
+        <table class="storage-table">
+          <thead>
+            <tr>
+              <th>PPT Name &amp; File Link</th>
+              <th>Created Date &amp; Time</th>
+              <th>Uploaded Doc / Chapter</th>
+              <th>Faculty &amp; Preset</th>
+              <th>Slides &amp; Size</th>
+              <th>Actions</th>
+            </tr>
+          </thead>
+          <tbody id="ppts-tbody">
+            <tr><td colspan="6" class="muted" style="text-align:center;padding:1.5rem;">Loading stored PPTs...</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- Section 2: Uploaded Documents Row & Column Table -->
+    <section class="card" id="docs-section">
+      <div class="card-header">
+        <div>
+          <h2>Uploaded Documents</h2>
+          <p class="muted" style="margin:0.15rem 0 0;font-size:0.82rem;">
+            Click any document name to preview its extracted outline, or click the file link below it to open the original document.
+          </p>
+        </div>
+        <span class="bullet-count-pill" id="docs-count-pill">0 Documents</span>
+      </div>
+      <div class="storage-table-wrap">
+        <table class="storage-table">
+          <thead>
+            <tr>
+              <th>Document Name &amp; File Link</th>
+              <th>Uploaded Date &amp; Time</th>
+              <th>Type &amp; Size</th>
+              <th>Extracted Content</th>
+              <th>Actions</th>
+            </tr>
+          </thead>
+          <tbody id="docs-tbody">
+            <tr><td colspan="5" class="muted" style="text-align:center;padding:1.5rem;">Loading uploaded documents...</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+
+  <!-- Full PPT / Document Viewer Modal -->
+  <div class="ppt-modal-backdrop" id="viewer-backdrop" role="dialog" aria-modal="true">
+    <div class="ppt-modal">
+      <div class="ppt-modal-header">
+        <div>
+          <h3 id="viewer-title" style="margin:0;font-size:1.1rem;color:var(--brand-text);">Stored Deck Viewer</h3>
+          <div class="muted" id="viewer-subtitle" style="font-size:0.82rem;margin-top:0.15rem;"></div>
+        </div>
+        <div style="display:flex;gap:0.5rem;align-items:center;flex-wrap:wrap;">
+          <button type="button" class="btn btn-primary btn-sm" id="viewer-open-btn">Open File</button>
+          <a href="#" class="btn btn-outline btn-sm" id="viewer-download-link" style="display:none;">Download</a>
+          <button type="button" class="btn btn-outline btn-sm" id="viewer-close-btn">Close</button>
+        </div>
+      </div>
+
+      <div class="ppt-modal-body" id="viewer-body"></div>
+
+      <div class="ppt-modal-footer">
+        <button type="button" class="storage-open-line" id="viewer-bottom-open-line">
+          Click here to open the actual stored file
+        </button>
+        <span class="muted" id="viewer-footer-meta" style="font-size:0.8rem;"></span>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    (function () {
+      const els = {
+        statPpts: document.getElementById("stat-ppts"),
+        statDocs: document.getElementById("stat-docs"),
+        statSlides: document.getElementById("stat-slides"),
+        pptsCountPill: document.getElementById("ppts-count-pill"),
+        docsCountPill: document.getElementById("docs-count-pill"),
+        pptsSection: document.getElementById("ppts-section"),
+        docsSection: document.getElementById("docs-section"),
+        pptsTbody: document.getElementById("ppts-tbody"),
+        docsTbody: document.getElementById("docs-tbody"),
+        searchInput: document.getElementById("storage-search"),
+        refreshBtn: document.getElementById("btn-refresh-storage"),
+        statusBanner: document.getElementById("storage-status"),
+        tabs: Array.from(document.querySelectorAll(".storage-tab-btn")),
+        viewerBackdrop: document.getElementById("viewer-backdrop"),
+        viewerTitle: document.getElementById("viewer-title"),
+        viewerSubtitle: document.getElementById("viewer-subtitle"),
+        viewerBody: document.getElementById("viewer-body"),
+        viewerOpenBtn: document.getElementById("viewer-open-btn"),
+        viewerDownloadLink: document.getElementById("viewer-download-link"),
+        viewerCloseBtn: document.getElementById("viewer-close-btn"),
+        viewerBottomOpenLine: document.getElementById("viewer-bottom-open-line"),
+        viewerFooterMeta: document.getElementById("viewer-footer-meta"),
+      };
+
+      const state = {
+        ppts: [],
+        documents: [],
+        filterTab: "all",
+        query: "",
+        activeItem: null,
+      };
+
+      function escapeHtml(val) {
+        return String(val == null ? "" : val)
+          .replace(/&/g, "&amp;")
+          .replace(/</g, "&lt;")
+          .replace(/>/g, "&gt;")
+          .replace(/"/g, "&quot;")
+          .replace(/'/g, "&#39;");
+      }
+
+      function showBanner(msg, type) {
+        els.statusBanner.textContent = msg;
+        els.statusBanner.className = "status-banner " + (type || "success") + " is-visible";
+        setTimeout(() => {
+          els.statusBanner.className = "status-banner";
+        }, 4200);
+      }
+
+      function formatDateParts(isoStr) {
+        if (!isoStr) return { date: "--", time: "" };
+        const d = new Date(isoStr);
+        if (Number.isNaN(d.getTime())) return { date: isoStr, time: "" };
+        return {
+          date: d.toLocaleDateString(undefined, { day: "2-digit", month: "short", year: "numeric" }),
+          time: d.toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" }),
+        };
+      }
+
+      function formatSize(bytes) {
+        const b = Number(bytes || 0);
+        if (!b) return "--";
+        if (b < 1024) return b + " B";
+        if (b < 1024 * 1024) return (b / 1024).toFixed(1) + " KB";
+        return (b / (1024 * 1024)).toFixed(2) + " MB";
+      }
+
+      function presetBadgeClass(preset) {
+        const p = String(preset || "").toLowerCase();
+        if (p === "revision") return "storage-badge is-revision";
+        if (p === "practical" || p === "lab_briefing") return "storage-badge is-practical";
+        return "storage-badge";
+      }
+
+      function presetLabel(preset) {
+        const p = String(preset || "").toLowerCase();
+        if (p === "revision") return "Revision";
+        if (p === "practical" || p === "lab_briefing") return "Practical";
+        return "Full Lecture";
+      }
+
+      async function launchStoredFile(launchUrl, fallbackOpenUrl, filename) {
+        try {
+          const res = await fetch(launchUrl, { method: "POST" });
+          const data = await res.json();
+          if (res.ok && data.status === "opened") {
+            showBanner("Opened stored file: " + (data.filename || filename), "success");
+            return;
+          }
+          window.open(fallbackOpenUrl, "_blank");
+        } catch (err) {
+          window.open(fallbackOpenUrl, "_blank");
+        }
+      }
+
+      async function openFullPptViewer(pptId) {
+        els.viewerTitle.textContent = "Loading PPT Slides...";
+        els.viewerSubtitle.textContent = "";
+        els.viewerBody.innerHTML = '<div class="card"><div class="card-body muted">Extracting all slides for full preview...</div></div>';
+        els.viewerBackdrop.classList.add("is-open");
+
+        try {
+          const res = await fetch("/api/storage/ppt/" + encodeURIComponent(pptId) + "/slides");
+          if (!res.ok) throw new Error("Failed to load PPT preview.");
+          const data = await res.json();
+          const ppt = data.ppt || {};
+          const slides = data.slides || [];
+          const dt = formatDateParts(ppt.created_at);
+
+          state.activeItem = {
+            kind: "ppt",
+            launchUrl: ppt.launch_url,
+            openUrl: ppt.open_url,
+            downloadUrl: ppt.download_url,
+            filename: ppt.filename,
+          };
+
+          els.viewerTitle.textContent = ppt.title || ppt.filename;
+          els.viewerSubtitle.textContent =
+            "Created: " + dt.date + " " + dt.time +
+            "  •  Faculty: " + (ppt.faculty_name || "Faculty Member") +
+            "  •  " + slides.length + " Slides  •  Mode: " + presetLabel(ppt.preset);
+          els.viewerOpenBtn.textContent = "Open PPT File";
+          els.viewerDownloadLink.style.display = "inline-flex";
+          els.viewerDownloadLink.href = ppt.download_url || ppt.open_url;
+          els.viewerBottomOpenLine.className = "storage-open-line";
+          els.viewerBottomOpenLine.textContent = "Click here to open PPT file: " + (ppt.filename || "Lecture.pptx") + " ↗";
+          els.viewerFooterMeta.textContent = (ppt.theme_name || "") + " (" + formatSize(ppt.file_size) + ")";
+
+          if (!slides.length) {
+            els.viewerBody.innerHTML = '<div class="card"><div class="card-body muted">No slides found inside this file.</div></div>';
+            return;
+          }
+
+          els.viewerBody.innerHTML = slides.map((s) => {
+            const logos = (s.images || []).filter((im) => im.is_logo);
+            const diagrams = (s.images || []).filter((im) => !im.is_logo);
+            const bodyTexts = (s.bullets || []).filter(Boolean);
+            const logosHtml = logos.map((im) => '<img src="' + escapeHtml(im.data_url) + '" alt="Institutional Logo" />').join("");
+            const diagHtml = diagrams.map((im) => '<img src="' + escapeHtml(im.data_url) + '" alt="Slide Diagram" />').join("");
+            const bulletsHtml = bodyTexts.length
+              ? '<ul class="ppt-slide-bullets">' +
+                  bodyTexts.map((txt) => "<li>" + escapeHtml(txt).replace(/\n/g, "<br/>") + "</li>").join("") +
+                "</ul>"
+              : '<div class="muted" style="font-size:0.86rem;">(Visual layout slide)</div>';
+            const notesHtml = s.speaker_notes
+              ? '<div class="ppt-slide-notes"><strong>Speaker Notes:</strong>\n' + escapeHtml(s.speaker_notes) + "</div>"
+              : "";
+
+            return (
+              '<article class="ppt-slide-card">' +
+                '<div class="ppt-slide-bar">' +
+                  "<span>Slide " + s.slide_number + " of " + s.total_slides + "</span>" +
+                  "<span>" + escapeHtml(s.footer || s.header_meta || "") + "</span>" +
+                "</div>" +
+                '<div class="ppt-slide-canvas" style="background:' + escapeHtml(s.background_hex || "#F8FAFC") + ";border-left-color:" + escapeHtml(s.accent_hex || "#1D4ED8") + ';">' +
+                  '<div class="ppt-slide-top-row">' +
+                    '<div>' +
+                      (s.header_meta ? '<div class="muted" style="font-size:0.78rem;font-weight:700;margin-bottom:0.2rem;">' + escapeHtml(s.header_meta) + "</div>" : "") +
+                      '<h4 class="ppt-slide-title">' + escapeHtml(s.title || ("Slide " + s.slide_number)) + "</h4>" +
+                    "</div>" +
+                    (logosHtml ? '<div class="ppt-slide-logos">' + logosHtml + "</div>" : "") +
+                  "</div>" +
+                  '<div class="ppt-slide-cols ' + (diagrams.length ? "" : "is-text-only") + '">' +
+                    '<div>' + bulletsHtml + "</div>" +
+                    (diagrams.length ? '<div class="ppt-slide-diagrams">' + diagHtml + "</div>" : "") +
+                  "</div>" +
+                  notesHtml +
+                "</div>" +
+              "</article>"
+            );
+          }).join("");
+        } catch (err) {
+          els.viewerBody.innerHTML = '<div class="card"><div class="card-body" style="color:var(--danger);">' + escapeHtml(err.message) + "</div></div>";
+        }
+      }
+
+      async function openDocOutlineViewer(docMeta) {
+        els.viewerTitle.textContent = docMeta.title || docMeta.filename;
+        const dt = formatDateParts(docMeta.uploaded_at);
+        els.viewerSubtitle.textContent =
+          "Uploaded: " + dt.date + " " + dt.time +
+          "  •  " + docMeta.main_points_count + " Main Points  •  " + docMeta.subpoints_count + " Sub-points";
+        els.viewerBody.innerHTML = '<div class="card"><div class="card-body muted">Loading document outline...</div></div>';
+        els.viewerOpenBtn.textContent = "Open Document";
+        els.viewerDownloadLink.style.display = docMeta.has_raw_file ? "inline-flex" : "none";
+        els.viewerDownloadLink.href = docMeta.download_url;
+        els.viewerBottomOpenLine.className = "storage-open-line is-doc";
+        els.viewerBottomOpenLine.textContent = "Click here to open Document file: " + (docMeta.filename || "document") + " ↗";
+        els.viewerFooterMeta.textContent = (docMeta.doc_type || "DOC") + " • " + formatSize(docMeta.file_size);
+
+        state.activeItem = {
+          kind: "doc",
+          launchUrl: docMeta.launch_url,
+          openUrl: docMeta.open_url,
+          downloadUrl: docMeta.download_url,
+          filename: docMeta.filename,
+        };
+
+        els.viewerBackdrop.classList.add("is-open");
+        try {
+          const res = await fetch("/api/import-doc/" + encodeURIComponent(docMeta.doc_id));
+          if (!res.ok) throw new Error("Failed to load document details.");
+          const fullDoc = await res.json();
+          const mps = fullDoc.main_points || [];
+          els.viewerBody.innerHTML = mps.slice(0, 80).map((mp, idx) => {
+            const sps = mp.subpoints || [];
+            const imgs = mp.images || [];
+            return (
+              '<article class="ppt-slide-card">' +
+                '<div class="ppt-slide-bar">' +
+                  "<span>Point " + (idx + 1) + " of " + mps.length + "</span>" +
+                  "<span>" + sps.length + " sub-point(s) • " + imgs.length + " image(s)</span>" +
+                "</div>" +
+                '<div class="ppt-slide-canvas" style="background:#FFFFFF;border-left-color:#10B981;">' +
+                  '<h4 class="ppt-slide-title">' + escapeHtml(mp.title) + "</h4>" +
+                  (sps.length
+                    ? '<ul class="ppt-slide-bullets">' + sps.map((sp) => "<li><strong>" + escapeHtml(sp.label) + "</strong></li>").join("") + "</ul>"
+                    : '<div class="muted" style="font-size:0.86rem;">No nested sub-points.</div>') +
+                "</div>" +
+              "</article>"
+            );
+          }).join("") + (mps.length > 80 ? '<div class="muted" style="text-align:center;">Showing first 80 of ' + mps.length + " points. Open the raw file to read the complete document.</div>" : "");
+        } catch (err) {
+          els.viewerBody.innerHTML = '<div class="card"><div class="card-body" style="color:var(--danger);">' + escapeHtml(err.message) + "</div></div>";
+        }
+      }
+
+      async function deleteStoredPpt(pptId, title) {
+        if (!confirm('Remove "' + title + '" from Storage?')) return;
+        try {
+          const res = await fetch("/api/storage/ppt/" + encodeURIComponent(pptId), { method: "DELETE" });
+          if (!res.ok) throw new Error("Delete failed");
+          showBanner("Removed stored PPT: " + title, "success");
+          await loadStorage();
+        } catch (err) {
+          showBanner(err.message || "Delete failed", "error");
+        }
+      }
+
+      function renderTables() {
+        const q = state.query.trim().toLowerCase();
+
+        const filteredPpts = state.ppts.filter((p) => {
+          if (!q) return true;
+          const dt = formatDateParts(p.created_at);
+          return [p.title, p.filename, p.chapter, p.faculty_name, p.source_doc_name, p.preset, dt.date]
+            .some((v) => String(v || "").toLowerCase().includes(q));
+        });
+
+        const filteredDocs = state.documents.filter((d) => {
+          if (!q) return true;
+          const dt = formatDateParts(d.uploaded_at);
+          return [d.title, d.filename, d.doc_type, dt.date]
+            .some((v) => String(v || "").toLowerCase().includes(q));
+        });
+
+        els.pptsSection.style.display = state.filterTab === "docs" ? "none" : "block";
+        els.docsSection.style.display = state.filterTab === "ppts" ? "none" : "block";
+        els.pptsCountPill.textContent = filteredPpts.length + " PPT" + (filteredPpts.length === 1 ? "" : "s");
+        els.docsCountPill.textContent = filteredDocs.length + " Document" + (filteredDocs.length === 1 ? "" : "s");
+
+        if (!filteredPpts.length) {
+          els.pptsTbody.innerHTML =
+            '<tr><td colspan="6" class="muted" style="text-align:center;padding:1.6rem;">No PPTs stored yet. Generate a PPTX in Slide Compiler to see it listed here with date and full slide preview.</td></tr>';
+        } else {
+          els.pptsTbody.innerHTML = filteredPpts.map((p) => {
+            const dt = formatDateParts(p.created_at);
+            return (
+              "<tr>" +
+                "<td>" +
+                  '<button type="button" class="storage-name-btn" data-action="view-ppt" data-id="' + escapeHtml(p.ppt_id) + '">' +
+                    escapeHtml(p.title || p.filename) +
+                  "</button><br/>" +
+                  '<button type="button" class="storage-open-line" data-action="open-ppt" data-id="' + escapeHtml(p.ppt_id) + '">' +
+                    "Open PPT file: " + escapeHtml(p.filename) + " ↗" +
+                  "</button>" +
+                "</td>" +
+                "<td>" +
+                  '<div class="storage-date-main">' + escapeHtml(dt.date) + "</div>" +
+                  '<div class="storage-date-sub">' + escapeHtml(dt.time) + "</div>" +
+                "</td>" +
+                "<td>" +
+                  '<div style="font-weight:600;">' + escapeHtml(p.source_doc_name || p.course_code || "Manual / Syllabus") + "</div>" +
+                  (p.chapter ? '<div class="muted" style="font-size:0.78rem;">' + escapeHtml(p.chapter) + "</div>" : "") +
+                "</td>" +
+                "<td>" +
+                  '<div style="font-weight:600;margin-bottom:0.25rem;">' + escapeHtml(p.faculty_name || "Faculty Member") + "</div>" +
+                  '<span class="' + presetBadgeClass(p.preset) + '">' + escapeHtml(presetLabel(p.preset)) + "</span>" +
+                "</td>" +
+                "<td>" +
+                  '<div style="font-weight:700;">' + escapeHtml(p.slide_count) + " slides</div>" +
+                  '<div class="muted" style="font-size:0.78rem;">' + escapeHtml(formatSize(p.file_size)) + "</div>" +
+                "</td>" +
+                "<td>" +
+                  '<div class="storage-actions">' +
+                    '<button type="button" class="btn btn-primary btn-sm" data-action="view-ppt" data-id="' + escapeHtml(p.ppt_id) + '">View Full PPT</button>' +
+                    '<a class="btn btn-outline btn-sm" href="' + escapeHtml(p.download_url) + '">Download</a>' +
+                    '<button type="button" class="btn btn-outline btn-sm" data-action="delete-ppt" data-id="' + escapeHtml(p.ppt_id) + '">Delete</button>' +
+                  "</div>" +
+                "</td>" +
+              "</tr>"
+            );
+          }).join("");
+        }
+
+        if (!filteredDocs.length) {
+          els.docsTbody.innerHTML =
+            '<tr><td colspan="5" class="muted" style="text-align:center;padding:1.6rem;">No uploaded documents found. Upload PDF, PPTX, DOCX, or MD notes in Admin Bank.</td></tr>';
+        } else {
+          els.docsTbody.innerHTML = filteredDocs.map((d) => {
+            const dt = formatDateParts(d.uploaded_at);
+            return (
+              "<tr>" +
+                "<td>" +
+                  '<button type="button" class="storage-name-btn" data-action="view-doc" data-id="' + escapeHtml(d.doc_id) + '">' +
+                    escapeHtml(d.title || d.filename) +
+                  "</button><br/>" +
+                  '<button type="button" class="storage-open-line is-doc" data-action="open-doc" data-id="' + escapeHtml(d.doc_id) + '">' +
+                    "Open Document file: " + escapeHtml(d.filename) + " ↗" +
+                  "</button>" +
+                "</td>" +
+                "<td>" +
+                  '<div class="storage-date-main">' + escapeHtml(dt.date) + "</div>" +
+                  '<div class="storage-date-sub">' + escapeHtml(dt.time) + "</div>" +
+                "</td>" +
+                "<td>" +
+                  '<span class="storage-badge is-doc">' + escapeHtml(d.doc_type || "DOC") + "</span>" +
+                  '<div class="muted" style="font-size:0.78rem;margin-top:0.2rem;">' + escapeHtml(formatSize(d.file_size)) + "</div>" +
+                "</td>" +
+                "<td>" +
+                  '<div style="font-weight:600;">' + escapeHtml(d.main_points_count) + " Main Points • " + escapeHtml(d.subpoints_count) + " Sub-points</div>" +
+                  '<div class="muted" style="font-size:0.78rem;">' + escapeHtml(d.media_count) + " extracted image(s)</div>" +
+                "</td>" +
+                "<td>" +
+                  '<div class="storage-actions">' +
+                    '<button type="button" class="btn btn-accent btn-sm" data-action="view-doc" data-id="' + escapeHtml(d.doc_id) + '">Preview Outline</button>' +
+                    '<a class="btn btn-outline btn-sm" href="/?doc_id=' + encodeURIComponent(d.doc_id) + '">Use in Compiler</a>' +
+                    (d.has_raw_file ? '<a class="btn btn-outline btn-sm" href="' + escapeHtml(d.download_url) + '">Download</a>' : "") +
+                  "</div>" +
+                "</td>" +
+              "</tr>"
+            );
+          }).join("");
+        }
+      }
+
+      async function loadStorage() {
+        try {
+          const res = await fetch("/api/storage");
+          if (!res.ok) throw new Error("Failed to fetch storage catalog.");
+          const data = await res.json();
+          state.ppts = data.ppts || [];
+          state.documents = data.documents || [];
+          els.statPpts.textContent = String(data.total_ppts || 0);
+          els.statDocs.textContent = String(data.total_docs || 0);
+          els.statSlides.textContent = String(data.total_slides || 0);
+          renderTables();
+        } catch (err) {
+          showBanner(err.message || "Could not load storage.", "error");
+        }
+      }
+
+      els.tabs.forEach((btn) => {
+        btn.addEventListener("click", () => {
+          els.tabs.forEach((b) => b.classList.remove("active"));
+          btn.classList.add("active");
+          state.filterTab = btn.dataset.filter || "all";
+          renderTables();
+        });
+      });
+
+      els.searchInput.addEventListener("input", () => {
+        state.query = els.searchInput.value;
+        renderTables();
+      });
+
+      els.refreshBtn.addEventListener("click", loadStorage);
+
+      els.pptsTbody.addEventListener("click", (e) => {
+        const target = e.target.closest("[data-action]");
+        if (!target) return;
+        const action = target.dataset.action;
+        const id = target.dataset.id;
+        const ppt = state.ppts.find((p) => p.ppt_id === id);
+        if (!ppt) return;
+        if (action === "view-ppt") openFullPptViewer(id);
+        else if (action === "open-ppt") launchStoredFile(ppt.launch_url, ppt.open_url, ppt.filename);
+        else if (action === "delete-ppt") deleteStoredPpt(id, ppt.title || ppt.filename);
+      });
+
+      els.docsTbody.addEventListener("click", (e) => {
+        const target = e.target.closest("[data-action]");
+        if (!target) return;
+        const action = target.dataset.action;
+        const id = target.dataset.id;
+        const doc = state.documents.find((d) => d.doc_id === id);
+        if (!doc) return;
+        if (action === "view-doc") openDocOutlineViewer(doc);
+        else if (action === "open-doc") launchStoredFile(doc.launch_url, doc.open_url, doc.filename);
+      });
+
+      function openActiveItem() {
+        if (!state.activeItem) return;
+        launchStoredFile(state.activeItem.launchUrl, state.activeItem.openUrl, state.activeItem.filename);
+      }
+
+      els.viewerOpenBtn.addEventListener("click", openActiveItem);
+      els.viewerBottomOpenLine.addEventListener("click", openActiveItem);
+      els.viewerCloseBtn.addEventListener("click", () => els.viewerBackdrop.classList.remove("is-open"));
+      els.viewerBackdrop.addEventListener("click", (e) => {
+        if (e.target === els.viewerBackdrop) els.viewerBackdrop.classList.remove("is-open");
+      });
+      document.addEventListener("keydown", (e) => {
+        if (e.key === "Escape") els.viewerBackdrop.classList.remove("is-open");
+      });
+
+      loadStorage();
+    })();
+  </script>
+</body>
+</html>
