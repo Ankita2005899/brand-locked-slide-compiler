@@ -732,6 +732,26 @@
                               ? `<div class="subpoint-detail" style="color:#065F46;font-weight:600;margin-top:0.2rem;">${escapeHtml(sp.formula_or_note)}</div>`
                               : ""
                           }
+                          ${
+                            (sp.images && sp.images.length)
+                              ? `
+                                <div class="sp-image-row">
+                                  ${sp.images
+                                    .map((im) => {
+                                      const enabled = im.enabled !== false;
+                                      return `
+                                        <label class="sp-image-chip ${enabled ? "" : "is-skipped"}" data-sp-id="${sp.id}" data-img-id="${im.id}" title="Toggle to keep or skip this image on the compiled slide">
+                                          <input type="checkbox" class="sp-img-toggle" data-sp-id="${sp.id}" data-img-id="${im.id}" ${enabled ? "checked" : ""} />
+                                          <img class="sp-image-thumb" src="${im.url}" alt="${escapeHtml(im.name)}" />
+                                          <span>${enabled ? "Keep" : "Skip"}: ${escapeHtml(im.name)}</span>
+                                        </label>
+                                      `;
+                                    })
+                                    .join("")}
+                                </div>
+                              `
+                              : ""
+                          }
                         </div>
                       </div>
                       ${
@@ -867,12 +887,32 @@
           if (
             e.target.closest(".inline-edit-panel") ||
             e.target.closest(".node-right-controls") ||
+            e.target.closest(".sp-image-row") ||
             e.target.classList.contains("tree-sp-checkbox")
           ) {
             return;
           }
           if (selectedSet.has(spId)) selectedSet.delete(spId);
           else selectedSet.add(spId);
+          rerender();
+        });
+      });
+
+      els.subpointCards.querySelectorAll(".sp-img-toggle").forEach((cb) => {
+        cb.addEventListener("click", (e) => e.stopPropagation());
+        cb.addEventListener("change", (e) => {
+          const spId = e.target.dataset.spId;
+          const imgId = e.target.dataset.imgId;
+          for (const mp of mainPoints) {
+            const sp = mp.subpoints.find((s) => s.id === spId);
+            if (sp && sp.images) {
+              const im = sp.images.find((x) => x.id === imgId);
+              if (im) {
+                im.enabled = e.target.checked;
+                break;
+              }
+            }
+          }
           rerender();
         });
       });
@@ -1063,9 +1103,11 @@
           const maxBullets = state.preset === "lab_briefing" ? 4 : 5;
           chosen.forEach(({ sp }) => {
             const pages = Math.max(1, Math.ceil(((sp.bullets || []).length || 1) / maxBullets));
+            const activeImgs = (sp.images || []).filter((im) => im.enabled !== false).length;
             for (let p = 0; p < pages; p += 1) {
               const suffix = pages > 1 ? ` (cont. ${p + 1}/${pages})` : "";
-              slides.push({ label: `${sp.slide_title || sp.label}${suffix}`, isContent: true });
+              const imgTag = p === 0 && activeImgs > 0 ? ` [${activeImgs} img]` : "";
+              slides.push({ label: `${sp.slide_title || sp.label}${suffix}${imgTag}`, isContent: true });
             }
           });
           if (customBullets.length > 0) {

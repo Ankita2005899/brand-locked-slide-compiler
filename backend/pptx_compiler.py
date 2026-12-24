@@ -267,6 +267,7 @@ def _paginate_bullets(
     bullets: list[str],
     max_bullets_per_slide: int,
     has_callout: bool,
+    chars_per_line: int = CHARS_PER_LINE,
 ) -> tuple[list[list[str]], bool]:
     """Split bullets onto continuation slides using both bullet count and wrapped-line budget."""
     line_budget = MAX_LINES_WITH_CALLOUT if has_callout else MAX_LINES_NO_CALLOUT
@@ -279,7 +280,7 @@ def _paginate_bullets(
         bullet_text, was_truncated = _truncate_bullet(raw)
         if was_truncated:
             any_truncated = True
-        needed_lines = _estimate_lines(bullet_text)
+        needed_lines = _estimate_lines(bullet_text, chars_per_line=chars_per_line)
 
         exceeds_count = len(current_page) >= max_bullets_per_slide
         exceeds_lines = current_page and (current_lines + needed_lines > line_budget)
@@ -316,10 +317,13 @@ def _render_bullet_card_slide(
     callout_title: str,
     callout_text: str,
     speaker_notes: str,
+    image_paths: list[Path] | None = None,
 ) -> Any:
-    """Render a crisp white content slide with #2563EB header, bullets, and #ECFDF5/#10B981 callout."""
+    """Render a crisp white content slide with #2563EB header, bullets, optional bounded images, and #ECFDF5/#10B981 callout."""
     slide = prs.slides.add_slide(blank_layout)
     _add_content_chrome(slide, logo_path, institution_name, breadcrumb)
+
+    valid_images = [Path(p) for p in (image_paths or []) if Path(p).exists()][:2]
 
     title_width = 9.6 if badge_label else CONTENT_WIDTH
     _add_textbox(
@@ -370,11 +374,13 @@ def _render_bullet_card_slide(
     callout_gap = 0.18 if has_callout else 0.0
     card_height = 6.80 - card_top - callout_h - callout_gap
 
+    text_card_width = 7.45 if valid_images else CONTENT_WIDTH
+
     _add_rect(
         slide,
         MARGIN_X,
         card_top,
-        CONTENT_WIDTH,
+        text_card_width,
         card_height,
         CANVAS_WHITE,
         line_color=BORDER_LIGHT,
@@ -419,13 +425,47 @@ def _render_bullet_card_slide(
             slide,
             MARGIN_X + 0.76,
             by,
-            CONTENT_WIDTH - 0.96,
+            text_card_width - 0.96,
             row_h,
             bullet_text,
-            font_size=15,
+            font_size=14 if valid_images else 15,
             color=TEXT_DARK,
             valign=MSO_ANCHOR.MIDDLE,
         )
+
+    # Render extracted images inside strictly bounded right-side content zone
+    if valid_images:
+        img_panel_left = MARGIN_X + text_card_width + 0.23
+        img_panel_w = CONTENT_WIDTH - text_card_width - 0.23  # 4.453 inches
+        _add_rect(
+            slide,
+            img_panel_left,
+            card_top,
+            img_panel_w,
+            card_height,
+            RGBColor(248, 250, 252),
+            line_color=BORDER_LIGHT,
+            line_pt=1.0,
+            rounded=True,
+        )
+        pad = 0.18
+        slot_gap = 0.14
+        num_imgs = len(valid_images)
+        max_slot_w = img_panel_w - 2 * pad
+        max_slot_h = (card_height - 2 * pad - slot_gap * (num_imgs - 1)) / num_imgs
+
+        for i_idx, img_path in enumerate(valid_images):
+            slot_top = card_top + pad + i_idx * (max_slot_h + slot_gap)
+            fitted_w, fitted_h = _fit_image_box(img_path, max_slot_w, max_slot_h)
+            img_x = img_panel_left + pad + (max_slot_w - fitted_w) / 2
+            img_y = slot_top + (max_slot_h - fitted_h) / 2
+            slide.shapes.add_picture(
+                str(img_path),
+                Inches(img_x),
+                Inches(img_y),
+                width=Inches(fitted_w),
+                height=Inches(fitted_h),
+            )
 
     if has_callout:
         cy = card_top + card_height + callout_gap
@@ -862,10 +902,12 @@ def compile_lecture_pptx(
                 slide_heading = (sp.get("slide_title") or sp.get("label") or topic_title).strip()
                 sp_label = (sp.get("label") or "").strip()
 
+                sp_images = [Path(p) for p in sp.get("image_paths", []) if Path(p).exists()]
                 bullet_pages, was_truncated = _paginate_bullets(
                     raw_bullets,
                     max_bullets_per_slide=max_bullets_per_slide,
                     has_callout=show_callout,
+                    chars_per_line=54 if sp_images else CHARS_PER_LINE,
                 )
 
                 note_parts = [f"Topic: {topic_title}"]
@@ -897,6 +939,7 @@ def compile_lecture_pptx(
                         callout_title="Formula / Key Reference",
                         callout_text=formula_or_note if (show_callout and is_last_page) else "",
                         speaker_notes=full_speaker_note,
+                        image_paths=sp_images if page_idx == 0 else None,
                     )
                     running_idx += len(b_chunk)
                     footer_slides.append((slide, topic_title))

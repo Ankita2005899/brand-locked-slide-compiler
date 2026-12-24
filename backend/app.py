@@ -175,6 +175,7 @@ class ImportedSubpointIn(BaseModel):
     slide_title: str = Field("", max_length=240)
     bullets: list[str] = Field(default_factory=list)
     formula_or_note: str = Field("", max_length=500)
+    images: list[dict[str, Any]] = Field(default_factory=list)
 
 
 class ImportedMainPointIn(BaseModel):
@@ -494,21 +495,30 @@ def generate_deck(payload: GenerateDeckRequest, background_tasks: BackgroundTask
                 if (not selected_set or sp.get("id") in selected_set)
             ]
             if chosen_sps:
+                mapped_sps = []
+                for sp in chosen_sps:
+                    img_paths = []
+                    for im in sp.get("images", []):
+                        if im.get("enabled", True) and im.get("name"):
+                            resolved = get_cached_media_path(payload.doc_id, str(im["name"]))
+                            if resolved is not None:
+                                img_paths.append(resolved)
+                    mapped_sps.append(
+                        {
+                            "id": sp.get("id"),
+                            "label": sp.get("label", "Point"),
+                            "slide_title": sp.get("slide_title") or sp.get("label", "Point"),
+                            "bullets": sp.get("bullets") or [sp.get("label", "Point")],
+                            "formula_or_note": sp.get("formula_or_note", ""),
+                            "image_paths": img_paths,
+                        }
+                    )
                 filtered_topics.append(
                     {
                         "id": mp.get("id"),
                         "title": mp.get("title", "Section"),
                         "learning_objective": mp.get("notes", ""),
-                        "subpoints": [
-                            {
-                                "id": sp.get("id"),
-                                "label": sp.get("label", "Point"),
-                                "slide_title": sp.get("slide_title") or sp.get("label", "Point"),
-                                "bullets": sp.get("bullets") or [sp.get("label", "Point")],
-                                "formula_or_note": sp.get("formula_or_note", ""),
-                            }
-                            for sp in chosen_sps
-                        ],
+                        "subpoints": mapped_sps,
                     }
                 )
 
