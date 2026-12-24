@@ -81,8 +81,50 @@
         </div>
       </section>
 
-      <!-- Right Column: Unified Course / Unit / Topic / Sub-point Form + Existing Topics -->
+      <!-- Right Column: Single-Button Permanent Document Upload + Bank Store + Course/Topic Form -->
       <section>
+        <div class="card">
+          <div class="card-header">
+            <div>
+              <h2>Permanent Document Upload (Save to Bank)</h2>
+              <div class="muted">Supports <code>.pptx</code>, <code>.pdf</code>, <code>.docx</code>, <code>.md</code> — persists tree &amp; <code>media/</code> to <code>data/bank_store.json</code></div>
+            </div>
+            <span class="bullet-count-pill">Offline Permanent Store</span>
+          </div>
+          <div class="card-body">
+            <div class="form-row">
+              <div class="field" style="margin-bottom:0;">
+                <label for="bank-doc-course-code">Course Code (Optional)</label>
+                <input type="text" id="bank-doc-course-code" placeholder="e.g., CS401" />
+              </div>
+              <div class="field" style="margin-bottom:0;">
+                <label for="bank-doc-department">Department (Optional)</label>
+                <input type="text" id="bank-doc-department" placeholder="e.g., Department of CSE" />
+              </div>
+            </div>
+            <div class="doc-import-box" style="margin-top:0.85rem;margin-bottom:0;">
+              <input type="file" id="bank-doc-input" accept=".pptx,.pdf,.docx,.md" style="margin-bottom:0.7rem;" />
+              <div class="muted" id="bank-doc-selected-label" style="font-size:0.8rem;margin-bottom:0.75rem;">
+                Select a .pptx, .pdf, .docx, or .md file to save permanently to your local bank.
+              </div>
+              <button type="button" class="btn btn-primary btn-block" id="btn-save-doc-to-bank" style="display:none;">
+                Save to Bank
+              </button>
+            </div>
+            <div class="status-banner" id="bank-doc-status"></div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-header">
+            <h2>Saved Bank Documents</h2>
+            <span class="bullet-count-pill" id="saved-docs-count">0 saved</span>
+          </div>
+          <div class="card-body" id="saved-docs-list">
+            <p class="muted">No documents saved to the permanent bank yet.</p>
+          </div>
+        </div>
+
         <div class="card">
           <div class="card-header">
             <div>
@@ -218,6 +260,14 @@
       instDept: document.getElementById("inst-dept"),
       instFooter: document.getElementById("inst-footer"),
       instStatus: document.getElementById("inst-status"),
+      bankDocCourseCode: document.getElementById("bank-doc-course-code"),
+      bankDocDepartment: document.getElementById("bank-doc-department"),
+      bankDocInput: document.getElementById("bank-doc-input"),
+      bankDocSelectedLabel: document.getElementById("bank-doc-selected-label"),
+      btnSaveDocToBank: document.getElementById("btn-save-doc-to-bank"),
+      bankDocStatus: document.getElementById("bank-doc-status"),
+      savedDocsCount: document.getElementById("saved-docs-count"),
+      savedDocsList: document.getElementById("saved-docs-list"),
       courseSelect: document.getElementById("admin-course-select"),
       unitSelect: document.getElementById("admin-unit-select"),
       inlineNewCourse: document.getElementById("inline-new-course"),
@@ -468,12 +518,105 @@
       });
     }
 
+    function renderSavedDocs() {
+      const docs = adminState.catalog?.saved_docs || [];
+      el.savedDocsCount.textContent = `${docs.length} saved`;
+      if (!docs.length) {
+        el.savedDocsList.innerHTML = `<p class="muted">No documents saved to <code>data/bank_store.json</code> yet. Upload a file above to save it permanently.</p>`;
+        return;
+      }
+      el.savedDocsList.innerHTML = docs
+        .map(
+          (d) => `
+          <div class="topic-admin-item">
+            <div>
+              <strong>${escapeHtml(d.title)}</strong>
+              <span class="bullet-count-pill" style="margin-left:0.4rem;">${escapeHtml((d.doc_type || "DOC").toUpperCase())}</span>
+              <div class="muted" style="margin-top:0.2rem;">
+                ${escapeHtml(d.filename)} • ${d.main_points_count || 0} Main Points • ${d.subpoints_count || 0} Sub-points • ${(d.media || []).length} Images
+              </div>
+              <div class="muted" style="font-size:0.75rem;">ID: ${escapeHtml(d.doc_id)}${d.course_code ? ` • ${escapeHtml(d.course_code)}` : ""}</div>
+            </div>
+            <div style="display:flex;gap:0.45rem;flex-shrink:0;">
+              <a class="btn btn-outline btn-sm" href="/?doc_id=${encodeURIComponent(d.doc_id)}">Open in Compiler</a>
+              <button type="button" class="btn btn-danger btn-sm btn-del-bank-doc" data-doc-id="${d.doc_id}">Delete</button>
+            </div>
+          </div>
+        `
+        )
+        .join("");
+
+      el.savedDocsList.querySelectorAll(".btn-del-bank-doc").forEach((btn) => {
+        btn.addEventListener("click", async () => {
+          const docId = btn.dataset.docId;
+          const res = await fetch(`/api/bank/${encodeURIComponent(docId)}`, { method: "DELETE" });
+          if (res.ok) {
+            await loadCatalog();
+            showToast("Removed document from permanent bank.");
+          }
+        });
+      });
+    }
+
     async function loadCatalog() {
       const res = await fetch("/api/catalog");
       adminState.catalog = await res.json();
       applyInstForm(adminState.catalog.institution);
+      renderSavedDocs();
       populateSelectors();
     }
+
+    el.bankDocInput.addEventListener("change", () => {
+      const file = el.bankDocInput.files?.[0];
+      if (!file) {
+        el.btnSaveDocToBank.style.display = "none";
+        el.bankDocSelectedLabel.textContent = "Select a .pptx, .pdf, .docx, or .md file to save permanently to your local bank.";
+        return;
+      }
+      el.bankDocSelectedLabel.textContent = `Ready: "${file.name}" (${Math.max(1, Math.round(file.size / 1024))} KB)`;
+      el.btnSaveDocToBank.style.display = "inline-flex";
+      el.bankDocStatus.className = "status-banner";
+    });
+
+    el.btnSaveDocToBank.addEventListener("click", async () => {
+      const file = el.bankDocInput.files?.[0];
+      if (!file) return;
+      el.btnSaveDocToBank.disabled = true;
+      el.btnSaveDocToBank.classList.add("is-loading");
+      el.btnSaveDocToBank.textContent = "Saving to Permanent Bank...";
+
+      const formData = new FormData();
+      formData.append("file", file);
+      if (el.bankDocCourseCode.value.trim()) {
+        formData.append("course_code", el.bankDocCourseCode.value.trim());
+      }
+      if (el.bankDocDepartment.value.trim()) {
+        formData.append("department", el.bankDocDepartment.value.trim());
+      }
+
+      try {
+        const res = await fetch("/api/admin/import-to-bank", {
+          method: "POST",
+          body: formData,
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.detail || `Upload failed (${res.status})`);
+        const saved = data.document;
+        el.bankDocInput.value = "";
+        el.btnSaveDocToBank.style.display = "none";
+        el.bankDocSelectedLabel.textContent = "Select a .pptx, .pdf, .docx, or .md file to save permanently to your local bank.";
+        await loadCatalog();
+        const msg = `Saved "${saved.title}" (${saved.main_points_count} main points, ${saved.subpoints_count} sub-points, ${(saved.media || []).length} images) to data/bank_store.json.`;
+        showBanner(el.bankDocStatus, msg);
+        showToast("Document permanently saved to bank.");
+      } catch (err) {
+        showBanner(el.bankDocStatus, err.message, true);
+      } finally {
+        el.btnSaveDocToBank.classList.remove("is-loading");
+        el.btnSaveDocToBank.disabled = false;
+        el.btnSaveDocToBank.textContent = "Save to Bank";
+      }
+    });
 
     // Instant local preview as soon as a PNG/JPG is selected
     el.logoFileInput.addEventListener("change", () => {

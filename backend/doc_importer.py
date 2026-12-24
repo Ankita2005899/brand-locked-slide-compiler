@@ -27,6 +27,7 @@ from pypdf import PdfReader
 BASE_DIR = Path(__file__).resolve().parent.parent
 CACHE_ROOT = Path(tempfile.gettempdir()) / "slidevault_doc_cache"
 MEDIA_ROOT = BASE_DIR / "media"
+BANK_STORE_PATH = BASE_DIR / "data" / "bank_store.json"
 SUPPORTED_EXTENSIONS = {".pptx", ".pdf", ".docx", ".md"}
 MAX_IMPORT_BYTES = 25 * 1024 * 1024  # 25 MB local safety limit
 
@@ -698,9 +699,72 @@ def import_document_to_cache(filename: str, raw_bytes: bytes) -> dict[str, Any]:
     return doc_record
 
 
+def _load_bank_store() -> dict[str, Any]:
+    if not BANK_STORE_PATH.exists():
+        return {"documents": []}
+    try:
+        data = json.loads(BANK_STORE_PATH.read_text(encoding="utf-8"))
+        if isinstance(data, dict) and isinstance(data.get("documents"), list):
+            return data
+    except Exception:
+        pass
+    return {"documents": []}
+
+
+def _save_bank_store(store: dict[str, Any]) -> None:
+    BANK_STORE_PATH.parent.mkdir(parents=True, exist_ok=True)
+    tmp_path = BANK_STORE_PATH.with_suffix(".json.tmp")
+    tmp_path.write_text(json.dumps(store, indent=2, ensure_ascii=False), encoding="utf-8")
+    tmp_path.replace(BANK_STORE_PATH)
+
+
+def save_doc_to_bank_store(
+    filename: str,
+    raw_bytes: bytes,
+    course_code: str = "",
+    department: str = "",
+    custom_title: str = "",
+) -> dict[str, Any]:
+    """Parse a document offline, store media under media/<doc_id>/, and persist permanently in data/bank_store.json."""
+    record = import_document_to_cache(filename, raw_bytes)
+    if course_code.strip():
+        record["course_code"] = course_code.strip().upper()
+    if department.strip():
+        record["department"] = department.strip()
+    if custom_title.strip():
+        record["title"] = custom_title.strip()
+    record["persisted"] = True
+
+    store = _load_bank_store()
+    store["documents"].insert(0, record)
+    _save_bank_store(store)
+    return record
+
+
+def list_bank_docs() -> list[dict[str, Any]]:
+    return _load_bank_store().get("documents", [])
+
+
+def delete_bank_doc(doc_id: str) -> bool:
+    import shutil
+
+    store = _load_bank_store()
+    before = len(store["documents"])
+    store["documents"] = [d for d in store["documents"] if d.get("doc_id") != doc_id]
+    if len(store["documents"]) == before:
+        return False
+    _save_bank_store(store)
+    shutil.rmtree(MEDIA_ROOT / doc_id, ignore_errors=True)
+    shutil.rmtree(CACHE_ROOT / doc_id, ignore_errors=True)
+    return True
+
+
 def load_cached_document(doc_id: str) -> dict[str, Any] | None:
     if not re.match(r"^doc-[a-f0-9]{8}$", doc_id or ""):
         return None
+    for doc in _load_bank_store().get("documents", []):
+        if doc.get("doc_id") == doc_id:
+            return doc
     parsed_path = CACHE_ROOT / doc_id / "parsed.json"
     if not parsed_path.exists():
         return None

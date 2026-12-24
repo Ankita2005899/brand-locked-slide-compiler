@@ -21,10 +21,13 @@ from pydantic import BaseModel, Field
 
 from assets.generate_logo import generate_college_logo
 from backend.doc_importer import (
+    delete_bank_doc,
     find_points_in_cached_doc,
     get_cached_media_path,
     import_document_to_cache,
+    list_bank_docs,
     load_cached_document,
+    save_doc_to_bank_store,
 )
 from backend.pptx_compiler import compile_lecture_pptx, compile_topic_pptx
 
@@ -340,14 +343,33 @@ def health_check() -> dict[str, Any]:
         "status": "ok",
         "offline": True,
         "courses_count": len(bank.get("courses", [])),
+        "saved_docs_count": len(list_bank_docs()),
         "logo_exists": LOGO_PATH.exists(),
     }
 
 
 @app.get("/api/catalog")
 def get_catalog() -> dict[str, Any]:
-    """Return institutional brand info plus courses, units, and topics from data/syllabus_bank.json."""
-    return _load_bank()
+    """Return institutional brand info, courses, and permanently saved bank documents."""
+    bank = _load_bank()
+    return {
+        **bank,
+        "saved_docs": list_bank_docs(),
+    }
+
+
+@app.get("/api/bank")
+def get_bank_documents() -> dict[str, Any]:
+    """Return all permanently stored documents from data/bank_store.json."""
+    return {"documents": list_bank_docs()}
+
+
+@app.delete("/api/bank/{doc_id}")
+def remove_bank_document(doc_id: str) -> JSONResponse:
+    """Delete a persisted document from data/bank_store.json and remove its media/<doc_id>/ folder."""
+    if not delete_bank_doc(doc_id):
+        raise HTTPException(status_code=404, detail=f"Bank document '{doc_id}' not found.")
+    return JSONResponse({"status": "deleted", "doc_id": doc_id})
 
 
 @app.get("/api/syllabus")
@@ -378,20 +400,30 @@ def get_topic_subpoints(topic_id: str) -> dict[str, Any]:
     }
 
 
-def _extract_uploaded_doc(content_type: str, body: bytes) -> tuple[str, bytes]:
-    """Extract (filename, raw_bytes) from multipart/form-data or JSON base64 without python-multipart."""
+def _extract_uploaded_doc_with_fields(content_type: str, body: bytes) -> tuple[str, bytes, dict[str, str]]:
+    """Extract (filename, raw_bytes, meta_fields) from multipart/form-data or JSON base64 without python-multipart."""
     ct_lower = (content_type or "").lower()
+    fields: dict[str, str] = {}
 
     if "multipart/form-data" in ct_lower:
         raw_msg = f"Content-Type: {content_type}\r\nMIME-Version: 1.0\r\n\r\n".encode("latin-1") + body
         parsed = BytesParser(policy=email_policy).parsebytes(raw_msg)
         if not parsed.is_multipart():
             raise HTTPException(status_code=400, detail="Malformed multipart/form-data payload.")
+        file_name = ""
+        file_bytes = b""
         for part in parsed.iter_parts():
             fname = part.get_filename()
+            disp_name = part.get_param("name", header="content-disposition") or ""
             if fname:
-                return fname, part.get_payload(decode=True) or b""
-        raise HTTPException(status_code=400, detail="No document file found in multipart upload.")
+                file_name = fname
+                file_bytes = part.get_payload(decode=True) or b""
+            elif disp_name:
+                val = part.get_payload(decode=True)
+                fields[disp_name] = (val.decode("utf-8", errors="replace") if isinstance(val, bytes) else str(val or "")).strip()
+        if not file_name:
+            raise HTTPException(status_code=400, detail="No document file found in multipart upload.")
+        return file_name, file_bytes, fields
 
     if "application/json" in ct_lower:
         try:
@@ -404,12 +436,41 @@ def _extract_uploaded_doc(content_type: str, body: bytes) -> tuple[str, bytes]:
             _, data_b64 = data_b64.split(",", 1)
         if not fname or not data_b64:
             raise HTTPException(status_code=400, detail="Provide 'filename' and 'content_base64'.")
+        for key in ("course_code", "department", "title"):
+            if obj.get(key):
+                fields[key] = str(obj[key]).strip()
         try:
-            return fname, base64.b64decode(data_b64, validate=True)
+            return fname, base64.b64decode(data_b64, validate=True), fields
         except Exception as exc:
             raise HTTPException(status_code=400, detail="Invalid base64 document payload.") from exc
 
     raise HTTPException(status_code=415, detail="Use multipart/form-data or JSON base64 to upload a document.")
+
+
+def _extract_uploaded_doc(content_type: str, body: bytes) -> tuple[str, bytes]:
+    fname, raw_bytes, _ = _extract_uploaded_doc_with_fields(content_type, body)
+    return fname, raw_bytes
+
+
+@app.post("/api/admin/import-to-bank", status_code=201)
+async def admin_import_to_bank(request: Request) -> dict[str, Any]:
+    """Single-step permanent upload: parse .pptx/.pdf/.docx/.md, extract media/<doc_id>/, and save to data/bank_store.json."""
+    content_type = request.headers.get("content-type", "")
+    body = await request.body()
+    filename, raw_bytes, fields = _extract_uploaded_doc_with_fields(content_type, body)
+    try:
+        record = save_doc_to_bank_store(
+            filename=filename,
+            raw_bytes=raw_bytes,
+            course_code=fields.get("course_code", ""),
+            department=fields.get("department", ""),
+            custom_title=fields.get("title", ""),
+        )
+        return {"status": "saved_to_bank", "document": record}
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except Exception as exc:
+        raise HTTPException(status_code=422, detail=f"Failed to parse and save document: {exc}") from exc
 
 
 @app.post("/api/import-doc")

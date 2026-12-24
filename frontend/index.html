@@ -61,17 +61,25 @@
               </div>
             </div>
 
-            <!-- Mode B: Offline Document Importer (.pptx, .pdf, .docx, .md) -->
+            <!-- Mode B: Saved Bank Documents + Quick Offline Import (.pptx, .pdf, .docx, .md) -->
             <div id="panel-import" style="display:none;">
+              <div class="field">
+                <div style="display:flex;justify-content:space-between;align-items:center;">
+                  <label for="saved-bank-select" style="margin:0;">Saved Bank Documents</label>
+                  <a href="/admin.html" class="muted" style="font-size:0.76rem;font-weight:600;color:var(--brand-primary);text-decoration:none;">+ Upload in Admin Bank</a>
+                </div>
+                <select id="saved-bank-select" style="margin-top:0.35rem;"></select>
+              </div>
+
               <div class="doc-import-box" id="doc-dropzone">
-                <div style="font-size:0.86rem;font-weight:700;color:var(--brand-primary);margin-bottom:0.3rem;">
-                  Import Local Lecture Document
+                <div style="font-size:0.84rem;font-weight:700;color:var(--brand-primary);margin-bottom:0.25rem;">
+                  Quick Session Import
                 </div>
-                <div class="muted" style="font-size:0.77rem;margin-bottom:0.65rem;">
-                  Supports <code>.pptx</code>, <code>.pdf</code>, <code>.docx</code>, <code>.md</code> (100% offline)
+                <div class="muted" style="font-size:0.75rem;margin-bottom:0.55rem;">
+                  Or permanently save docs in <a href="/admin.html">Admin Bank</a>
                 </div>
-                <input type="file" id="doc-file-input" accept=".pptx,.pdf,.docx,.md" style="margin-bottom:0.65rem;" />
-                <button type="button" class="btn btn-primary btn-sm btn-block" id="btn-import-doc">
+                <input type="file" id="doc-file-input" accept=".pptx,.pdf,.docx,.md" style="margin-bottom:0.55rem;" />
+                <button type="button" class="btn btn-outline btn-sm btn-block" id="btn-import-doc">
                   Parse Document into Checkboxes
                 </button>
               </div>
@@ -266,6 +274,7 @@
       tabImport: document.getElementById("tab-import"),
       panelSyllabus: document.getElementById("panel-syllabus"),
       panelImport: document.getElementById("panel-import"),
+      savedBankSelect: document.getElementById("saved-bank-select"),
       docDropzone: document.getElementById("doc-dropzone"),
       docFileInput: document.getElementById("doc-file-input"),
       btnImportDoc: document.getElementById("btn-import-doc"),
@@ -1198,6 +1207,49 @@
       els.btnGenerate.disabled = chosenCount === 0;
     }
 
+    function activateImportedDoc(docData) {
+      if (!docData) return;
+      state.importedDoc = JSON.parse(JSON.stringify(docData));
+      state.importedSelectedIds.clear();
+      (state.importedDoc.main_points || []).forEach((mp) =>
+        (mp.subpoints || []).forEach((sp) => state.importedSelectedIds.add(sp.id))
+      );
+      state.editingSubpointId = null;
+      state.editingMainPointId = null;
+      state.inspectOpen = false;
+      els.rawInspectArea.style.display = "none";
+
+      if (docData.course_code) els.importCourseCode.value = docData.course_code;
+      if (docData.department) els.importDepartment.value = docData.department;
+
+      els.docSessionPill.style.display = "flex";
+      els.docSessionLabel.textContent = `${docData.persisted ? "Saved Bank" : "Session"}: ${docData.doc_id} (${docData.main_points_count} sections)`;
+      els.courseCodeBadge.textContent = `${(docData.doc_type || "DOC").toUpperCase()} • ${docData.doc_id}`;
+      if (els.savedBankSelect && Array.from(els.savedBankSelect.options).some((o) => o.value === docData.doc_id)) {
+        els.savedBankSelect.value = docData.doc_id;
+      }
+      switchMode("import");
+    }
+
+    function populateSavedBankSelect(savedDocs, preferredDocId = null) {
+      els.savedBankSelect.innerHTML = "";
+      if (!savedDocs || !savedDocs.length) {
+        els.savedBankSelect.innerHTML = `<option value="">No saved bank documents yet</option>`;
+        return;
+      }
+      savedDocs.forEach((d) => {
+        const opt = document.createElement("option");
+        opt.value = d.doc_id;
+        opt.textContent = `${d.title} (${(d.doc_type || "doc").toUpperCase()} • ${d.subpoints_count || 0} pts)`;
+        els.savedBankSelect.appendChild(opt);
+      });
+      const target = (preferredDocId && savedDocs.find((d) => d.doc_id === preferredDocId)) || savedDocs[0];
+      if (target) {
+        els.savedBankSelect.value = target.doc_id;
+        activateImportedDoc(target);
+      }
+    }
+
     async function handleImportFile(file) {
       if (!file) return;
       els.btnImportDoc.disabled = true;
@@ -1212,21 +1264,7 @@
         const data = await res.json();
         if (!res.ok) throw new Error(data.detail || `Import failed (${res.status})`);
 
-        state.importedDoc = data;
-        state.importedSelectedIds.clear();
-        (data.main_points || []).forEach((mp) =>
-          (mp.subpoints || []).forEach((sp) => state.importedSelectedIds.add(sp.id))
-        );
-        state.editingSubpointId = null;
-        state.editingMainPointId = null;
-        state.inspectOpen = false;
-        els.rawInspectArea.style.display = "none";
-
-        els.docSessionPill.style.display = "flex";
-        els.docSessionLabel.textContent = `${data.doc_id} (${data.main_points_count} sections)`;
-        els.courseCodeBadge.textContent = `${data.doc_type.toUpperCase()} • ${data.doc_id}`;
-
-        switchMode("import");
+        activateImportedDoc(data);
         showToast(`Imported "${data.filename}" (${data.subpoints_count} selectable sub-points).`);
       } catch (err) {
         showToast(`Import failed: ${err.message}`, true);
@@ -1244,13 +1282,25 @@
         state.catalog = await res.json();
         applyInstHeader(state.catalog.institution);
         populateCourses();
-        if (!state.catalog.courses || state.catalog.courses.length === 0) {
+
+        const params = new URLSearchParams(window.location.search);
+        const requestedDocId = params.get("doc_id");
+        const savedDocs = state.catalog.saved_docs || [];
+        populateSavedBankSelect(savedDocs, requestedDocId);
+
+        if (requestedDocId || savedDocs.length > 0 || !state.catalog.courses || state.catalog.courses.length === 0) {
           switchMode("import");
         }
       } catch (err) {
         els.subpointCards.innerHTML = `<p class="muted" style="color:var(--danger);">${escapeHtml(err.message)}</p>`;
       }
     }
+
+    els.savedBankSelect.addEventListener("change", () => {
+      const docId = els.savedBankSelect.value;
+      const doc = (state.catalog?.saved_docs || []).find((d) => d.doc_id === docId);
+      if (doc) activateImportedDoc(doc);
+    });
 
     els.tabSyllabus.addEventListener("click", () => switchMode("syllabus"));
     els.tabImport.addEventListener("click", () => switchMode("import"));
