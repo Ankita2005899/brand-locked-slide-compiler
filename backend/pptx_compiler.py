@@ -327,10 +327,10 @@ _TRANSPARENT_LOGO_CACHE: dict[tuple[str, int], tuple[bytes, int, int]] = {}
 
 
 def _prepare_transparent_logo(logo_path: Path) -> tuple[BytesIO, int, int] | None:
-    """Strip exterior white/light box padding from logo via edge floodfill and return tight RGBA PNG stream."""
+    """Remove white/light solid background across logo (including enclosed pockets) with smooth edge feathering."""
     try:
         mtime_ns = logo_path.stat().st_mtime_ns
-        key = (str(logo_path.resolve()), mtime_ns)
+        key = (str(logo_path.resolve()), mtime_ns, "v2")
         cached = _TRANSPARENT_LOGO_CACHE.get(key)
         if cached is not None:
             raw, w, h = cached
@@ -343,51 +343,27 @@ def _prepare_transparent_logo(logo_path: Path) -> tuple[BytesIO, int, int] | Non
                 return None
             px = im.load()
 
-            def is_outer_white(x: int, y: int) -> bool:
-                r, g, b, a = px[x, y]
-                if a <= 15:
-                    return True
-                return r >= 235 and g >= 235 and b >= 235 and max(r, g, b) - min(r, g, b) <= 18
+            # Check if corners already transparent or solid light/white background
+            corner_samples = [px[0, 0], px[w - 1, 0], px[0, h - 1], px[w - 1, h - 1]]
+            has_light_bg = any(
+                a > 20 and r >= 220 and g >= 220 and b >= 220 and (max(r, g, b) - min(r, g, b)) <= 24
+                for r, g, b, a in corner_samples
+            )
 
-            visited = [[False] * w for _ in range(h)]
-            q: deque[tuple[int, int]] = deque()
-            for x in range(w):
-                for y in (0, h - 1):
-                    if not visited[y][x] and is_outer_white(x, y):
-                        visited[y][x] = True
-                        q.append((x, y))
-            for y in range(h):
-                for x in (0, w - 1):
-                    if not visited[y][x] and is_outer_white(x, y):
-                        visited[y][x] = True
-                        q.append((x, y))
-
-            while q:
-                cx, cy = q.popleft()
-                r, g, b, _ = px[cx, cy]
-                px[cx, cy] = (r, g, b, 0)
-                for nx, ny in ((cx - 1, cy), (cx + 1, cy), (cx, cy - 1), (cx, cy + 1)):
-                    if 0 <= nx < w and 0 <= ny < h and not visited[ny][nx] and is_outer_white(nx, ny):
-                        visited[ny][nx] = True
-                        q.append((nx, ny))
-
-            # Anti-aliased 1px edge feathering on neutral light border pixels next to transparent background
-            for y in range(h):
-                for x in range(w):
-                    if visited[y][x]:
-                        continue
-                    r, g, b, a = px[x, y]
-                    if a == 0:
-                        continue
-                    lum = (r + g + b) // 3
-                    if lum >= 185 and max(r, g, b) - min(r, g, b) <= 28:
-                        touches_bg = any(
-                            0 <= nx < w and 0 <= ny < h and visited[ny][nx]
-                            for nx, ny in ((x - 1, y), (x + 1, y), (x, y - 1), (x, y + 1))
-                        )
-                        if touches_bg:
-                            feathered_alpha = max(0, min(255, int((255 - lum) * 3.2)))
-                            px[x, y] = (r, g, b, feathered_alpha)
+            if has_light_bg:
+                for y in range(h):
+                    for x in range(w):
+                        r, g, b, a = px[x, y]
+                        if a == 0:
+                            continue
+                        sat = max(r, g, b) - min(r, g, b)
+                        lum = (r + g + b) // 3
+                        if sat <= 26 and lum >= 228:
+                            px[x, y] = (r, g, b, 0)
+                        elif sat <= 30 and lum >= 190:
+                            # Smooth anti-aliased feather transition for crisp edges on any slide tint
+                            alpha_scale = max(0.0, min(1.0, (228 - lum) / 38.0))
+                            px[x, y] = (r, g, b, int(a * alpha_scale))
 
             bbox = im.getbbox()
             if bbox:
@@ -459,24 +435,25 @@ def _add_content_chrome(
     _add_rect(slide, 0, 0, 0.18, SLIDE_HEIGHT_IN, left_bar)
     _add_rect(slide, 0.18, 0, SLIDE_WIDTH_IN - 0.18, 0.08, top_bar)
 
+    # Consistent background-removed institutional logo in the exact top-right corner of every slide
     logo_rect = _place_logo_seamless(
         slide,
         logo_path,
-        0.65,
-        0.24,
-        1.25,
-        0.64,
-        align_left=True,
+        SLIDE_WIDTH_IN - MARGIN_X - 1.60,
+        0.16,
+        1.60,
+        0.92,
+        align_right=True,
     )
-    inst_x = (logo_rect[0] + logo_rect[2] + 0.22) if logo_rect else 0.65
-    inst_w = SLIDE_WIDTH_IN - MARGIN_X - inst_x
+    inst_right = (logo_rect[0] - 0.25) if logo_rect else (SLIDE_WIDTH_IN - MARGIN_X)
+    inst_w = max(5.0, inst_right - 0.65)
 
     _add_textbox(
         slide,
-        inst_x,
-        0.28,
+        0.65,
+        0.24,
         inst_w,
-        0.26,
+        0.28,
         institution_name.upper(),
         font_size=11,
         bold=True,
@@ -485,10 +462,10 @@ def _add_content_chrome(
     )
     _add_textbox(
         slide,
-        inst_x,
-        0.54,
+        0.65,
+        0.52,
         inst_w,
-        0.24,
+        0.26,
         department or "Academic Department",
         font_size=10,
         color=meta_fg,
@@ -659,14 +636,14 @@ def _render_bullet_card_slide(
     valid_images = [Path(p) for p in (image_paths or []) if Path(p).exists()][:2]
     has_images = len(valid_images) > 0
 
-    # Big bold slide title + Faculty | Preset + pill badge row directly beneath top institution header
-    title_pt = TITLE_PT_SLIDE if len(heading) <= 52 else 23
+    # Big bold slide title + Faculty | Preset + pill badge row (aligned cleanly away from top-right logo)
+    title_pt = TITLE_PT_SLIDE if len(heading) <= 46 else 22
     _add_textbox(
         slide,
         0.65,
-        1.02,
-        CONTENT_WIDTH - 0.10,
-        0.58,
+        0.96,
+        10.35,
+        0.60,
         heading,
         font_size=title_pt,
         bold=True,
@@ -679,7 +656,7 @@ def _render_bullet_card_slide(
     _add_textbox(
         slide,
         0.65,
-        1.62,
+        1.60,
         4.60,
         0.34,
         sub_text,
@@ -691,11 +668,11 @@ def _render_bullet_card_slide(
     badge_txt = (pill_label or badge_label or t["label"]).upper()[:32]
     pill_x = 0.65 + min(4.30, max(2.20, len(sub_text) * 0.115 + 0.25))
     pill_w = min(4.80, max(1.85, len(badge_txt) * 0.095 + 0.45))
-    _add_rect(slide, pill_x, 1.63, pill_w, 0.30, pill_bg, line_color=t.get("callout_border"), line_pt=0.75, rounded=True)
+    _add_rect(slide, pill_x, 1.61, pill_w, 0.30, pill_bg, line_color=t.get("callout_border"), line_pt=0.75, rounded=True)
     _add_textbox(
         slide,
         pill_x + 0.08,
-        1.64,
+        1.62,
         pill_w - 0.16,
         0.28,
         badge_txt,
@@ -707,46 +684,47 @@ def _render_bullet_card_slide(
     )
 
     has_callout = bool(callout_text.strip())
-    callout_h = 0.82 if has_callout else 0.0
-    callout_top = FOOTER_TOP - callout_h - 0.12
-    body_top = 2.22
-    body_bottom = (callout_top - 0.14) if has_callout else (FOOTER_TOP - 0.18)
+    callout_h = 0.80 if has_callout else 0.0
+    callout_top = FOOTER_TOP - callout_h - 0.10
+    body_top = 2.14
+    body_bottom = (callout_top - 0.12) if has_callout else (FOOTER_TOP - 0.16)
 
-    # Split into crisp 2-column layout with subtle center hairline rule (just like reference screenshot)
-    center_x = 6.66
+    center_x = 6.32 if has_images else 6.66
     left_x = 0.65
-    col_w = 5.72
-    right_x = 6.98
+    col_w = (center_x - left_x - 0.26) if has_images else 5.72
+    right_x = (center_x + 0.26) if has_images else 6.98
+    right_col_w = SLIDE_WIDTH_IN - MARGIN_X - right_x
 
     use_two_cols = has_images or len(bullets) >= 3
     if use_two_cols:
         _add_rect(slide, center_x, body_top, 0.015, body_bottom - body_top, RULE_SUBTLE)
 
     if has_images:
-        # Left column holds Core Concepts bullets; Right column holds additional points + diagram on open canvas
-        split_idx = max(1, (len(bullets) + 1) // 2) if len(bullets) >= 3 else len(bullets)
-        left_bullets = bullets[:split_idx]
-        right_bullets = bullets[split_idx:]
-
+        # Put ALL bullets cleanly in Left Column so Right Column renders a LARGE full-detail diagram!
         _add_textbox(
             slide,
             left_x,
             body_top,
             col_w,
-            0.34,
+            0.32,
             "●  Core Concepts",
             font_size=15,
             bold=True,
             color=t_primary,
             font_name=FONT_HEADING,
         )
-        lb = slide.shapes.add_textbox(Inches(left_x), Inches(body_top + 0.42), Inches(col_w), Inches(body_bottom - (body_top + 0.42)))
+        lb = slide.shapes.add_textbox(
+            Inches(left_x),
+            Inches(body_top + 0.40),
+            Inches(col_w),
+            Inches(body_bottom - (body_top + 0.40)),
+        )
         ltf = lb.text_frame
         ltf.word_wrap = True
-        b_pt = 15 if len(left_bullets) <= 3 else 14
-        for idx_b, b_txt in enumerate(left_bullets):
+        b_pt = 15 if len(bullets) <= 3 else 14
+        for idx_b, b_txt in enumerate(bullets):
             p = ltf.paragraphs[0] if idx_b == 0 else ltf.add_paragraph()
-            p.space_after = Pt(11)
+            p.space_after = Pt(11 if len(bullets) <= 3 else 9)
             r = p.add_run()
             prefix = f"{step_prefix} {start_index + idx_b}: " if step_prefix else "•  "
             r.text = f"{prefix}{b_txt}"
@@ -754,43 +732,26 @@ def _render_bullet_card_slide(
             r.font.size = Pt(b_pt)
             r.font.color.rgb = body_fg
 
-        right_heading = "●  Key Insights & Visual" if right_bullets else "●  Visual Diagram"
         _add_textbox(
             slide,
             right_x,
             body_top,
-            col_w,
-            0.34,
-            right_heading,
+            right_col_w,
+            0.32,
+            "●  Visual Diagram",
             font_size=15,
             bold=True,
             color=t_primary,
             font_name=FONT_HEADING,
         )
 
-        diag_top = body_top + 0.42
-        if right_bullets:
-            rb_h = min(1.55, 0.56 * len(right_bullets) + 0.15)
-            rb = slide.shapes.add_textbox(Inches(right_x), Inches(diag_top), Inches(col_w), Inches(rb_h))
-            rtf = rb.text_frame
-            rtf.word_wrap = True
-            for idx_r, b_txt in enumerate(right_bullets):
-                p = rtf.paragraphs[0] if idx_r == 0 else rtf.add_paragraph()
-                p.space_after = Pt(9)
-                r = p.add_run()
-                prefix = f"{step_prefix} {start_index + split_idx + idx_r}: " if step_prefix else "•  "
-                r.text = f"{prefix}{b_txt}"
-                r.font.name = FONT_BODY
-                r.font.size = Pt(14)
-                r.font.color.rgb = body_fg
-            diag_top += rb_h + 0.10
-
-        # Place embedded diagram(s) directly on airy canvas with aspect-ratio-safe bounds & caption below
+        # Full-column diagram placement maximizing detail without overlapping callout or footer
+        diag_top = body_top + 0.38
         caption_h = 0.28
-        avail_h = max(1.1, body_bottom - diag_top - caption_h - 0.06)
+        avail_h = max(1.6, body_bottom - diag_top - caption_h - 0.06)
         num_imgs = len(valid_images)
-        slot_gap = 0.14
-        slot_w = (col_w - slot_gap * (num_imgs - 1)) / num_imgs
+        slot_gap = 0.16
+        slot_w = (right_col_w - slot_gap * (num_imgs - 1)) / num_imgs
 
         for i_idx, img_path in enumerate(valid_images):
             slot_x = right_x + i_idx * (slot_w + slot_gap)
@@ -1120,13 +1081,13 @@ def compile_lecture_pptx(
     cover_meta_accent = theme["cover_meta_accent"]
     pill_bg = theme.get("pill_bg", t_tint)
 
-    # Top-right Mode & Current Date pill on the Cover Slide header
+    # Mode & Current Date pill positioned cleanly left of the top-right corner logo
     mode_pill_text = f"{preset_badges[preset]}  •  {course_code}"
-    mp_w = min(4.10, max(2.20, len(mode_pill_text) * 0.10 + 0.45))
+    mp_w = min(3.75, max(2.20, len(mode_pill_text) * 0.10 + 0.45))
     _add_rect(
         title_slide,
-        SLIDE_WIDTH_IN - MARGIN_X - mp_w,
-        0.26,
+        11.10 - mp_w,
+        0.24,
         mp_w,
         0.34,
         pill_bg,
@@ -1136,8 +1097,8 @@ def compile_lecture_pptx(
     )
     _add_textbox(
         title_slide,
-        SLIDE_WIDTH_IN - MARGIN_X - mp_w + 0.08,
-        0.27,
+        11.10 - mp_w + 0.08,
+        0.25,
         mp_w - 0.16,
         0.32,
         mode_pill_text,
@@ -1149,9 +1110,9 @@ def compile_lecture_pptx(
     )
     _add_textbox(
         title_slide,
-        8.60,
-        0.64,
-        SLIDE_WIDTH_IN - MARGIN_X - 8.60,
+        7.30,
+        0.62,
+        3.80,
         0.26,
         f"Date: {today_display}",
         font_size=11,
