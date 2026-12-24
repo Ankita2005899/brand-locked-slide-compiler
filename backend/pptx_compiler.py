@@ -78,11 +78,34 @@ MAX_LINES_WITH_CALLOUT = 9
 MAX_LINES_NO_CALLOUT = 12
 
 
+PRESET_THEMES: dict[str, dict[str, Any]] = {
+    "full_lecture": {
+        "label": "FULL LECTURE",
+        "primary": RGBColor(29, 78, 216),      # #1D4ED8
+        "dark_heading": RGBColor(15, 41, 74),  # #0F294A
+        "soft_tint": RGBColor(239, 246, 255),  # #EFF6FF
+    },
+    "revision": {
+        "label": "REVISION BRIEF",
+        "primary": RGBColor(180, 83, 9),       # #B45309
+        "dark_heading": RGBColor(69, 26, 3),   # #451A03
+        "soft_tint": RGBColor(255, 251, 235),  # #FFFBEB
+    },
+    "lab_briefing": {
+        "label": "LAB BRIEFING",
+        "primary": RGBColor(4, 120, 87),       # #047857
+        "dark_heading": RGBColor(6, 78, 59),   # #064E3B
+        "soft_tint": RGBColor(236, 253, 245),  # #ECFDF5
+    },
+}
+PRESET_THEMES["practical"] = PRESET_THEMES["lab_briefing"]
+
+
 def normalize_preset(deck_preset: str | None) -> str:
     raw = (deck_preset or "full_lecture").strip().lower()
     if raw == "revision":
         return "revision"
-    if raw in ("lab_briefing", "compact", "quick"):
+    if raw in ("lab_briefing", "practical", "compact", "quick"):
         return "lab_briefing"
     return "full_lecture"
 
@@ -215,13 +238,13 @@ def _add_content_chrome(
     logo_path: Path | None,
     institution_name: str,
     breadcrumb: str,
+    accent_color: RGBColor = ROYAL_BLUE,
 ) -> None:
-    """Full-bleed #F8FAFC canvas, slim edge-to-edge #0F294A header, #1D4ED8 rule, and seamless logo."""
+    """Shared #F8FAFC canvas, #0F294A header, borderless logo, and subtle mode-colored left border & rule."""
     _add_rect(slide, 0, 0, SLIDE_WIDTH_IN, SLIDE_HEIGHT_IN, SLATE_CANVAS)
     _add_rect(slide, 0, 0, SLIDE_WIDTH_IN, HEADER_H, NAVY_HEADING)
-    _add_rect(slide, 0, HEADER_H, SLIDE_WIDTH_IN, HEADER_RULE_H, ROYAL_BLUE)
-    # Full-bleed left structural accent stripe
-    _add_rect(slide, 0, ZONE_TOP, 0.10, SLIDE_HEIGHT_IN - ZONE_TOP, ROYAL_BLUE)
+    _add_rect(slide, 0, HEADER_H, SLIDE_WIDTH_IN, HEADER_RULE_H, accent_color)
+    _add_rect(slide, 0, ZONE_TOP, 0.10, SLIDE_HEIGHT_IN - ZONE_TOP, accent_color)
 
     _add_textbox(
         slide,
@@ -375,10 +398,16 @@ def _render_bullet_card_slide(
     speaker_notes: str,
     image_paths: list[Path] | None = None,
     step_prefix: str = "",
+    theme: dict[str, Any] | None = None,
 ) -> Any:
     """Full-bleed edge-to-edge content slide with hairline rows or full-height 2-column image split."""
+    t = theme or PRESET_THEMES["full_lecture"]
+    t_primary = t["primary"]
+    t_dark = t["dark_heading"]
+    t_tint = t["soft_tint"]
+
     slide = prs.slides.add_slide(blank_layout)
-    _add_content_chrome(slide, logo_path, institution_name, breadcrumb)
+    _add_content_chrome(slide, logo_path, institution_name, breadcrumb, accent_color=t_primary)
 
     valid_images = [Path(p) for p in (image_paths or []) if Path(p).exists()][:2]
     has_images = len(valid_images) > 0
@@ -448,7 +477,7 @@ def _render_bullet_card_slide(
     if badge_label and not has_images:
         badge_w = 2.20
         badge_left = zone_right - badge_w
-        _add_rect(slide, badge_left, 1.04, badge_w, 0.38, MINT_BG, line_color=MINT_BORDER, line_pt=1.0, rounded=True)
+        _add_rect(slide, badge_left, 1.04, badge_w, 0.38, t_tint, line_color=t_primary, line_pt=1.0, rounded=True)
         _add_textbox(
             slide,
             badge_left + 0.08,
@@ -458,7 +487,7 @@ def _render_bullet_card_slide(
             badge_label,
             font_size=10,
             bold=True,
-            color=EMERALD_ACCENT,
+            color=t_dark,
             align=PP_ALIGN.CENTER,
             valign=MSO_ANCHOR.MIDDLE,
         )
@@ -487,17 +516,17 @@ def _render_bullet_card_slide(
             marker_w = 0.82
             marker_h = 0.36
             marker_text = f"{step_prefix} {start_index + b_idx}"
-            marker_fill = MINT_BG
-            marker_line = EMERALD_ACCENT
-            marker_fg = EMERALD_ACCENT
+            marker_fill = t_tint
+            marker_line = t_primary
+            marker_fg = t_dark
             text_offset = 1.02
         else:
             marker_w = 0.38
             marker_h = 0.38
             marker_text = str(start_index + b_idx)
-            marker_fill = BLUE_TINT
-            marker_line = ROYAL_BLUE
-            marker_fg = ROYAL_BLUE
+            marker_fill = t_tint
+            marker_line = t_primary
+            marker_fg = t_dark
             text_offset = 0.56
 
         _add_rect(
@@ -540,8 +569,8 @@ def _render_bullet_card_slide(
     if has_callout:
         bar_left = 0.10
         bar_w = (split_x - bar_left) if has_images else (SLIDE_WIDTH_IN - bar_left)
-        _add_rect(slide, bar_left, callout_top, bar_w, callout_h, MINT_BG)
-        _add_rect(slide, bar_left, callout_top, 0.08, callout_h, EMERALD_ACCENT)
+        _add_rect(slide, bar_left, callout_top, bar_w, callout_h, t_tint)
+        _add_rect(slide, bar_left, callout_top, 0.08, callout_h, t_primary)
         _add_textbox(
             slide,
             MARGIN_X,
@@ -551,7 +580,7 @@ def _render_bullet_card_slide(
             callout_title.upper(),
             font_size=9,
             bold=True,
-            color=EMERALD_ACCENT,
+            color=t_primary,
         )
         _add_textbox(
             slide,
@@ -562,7 +591,7 @@ def _render_bullet_card_slide(
             callout_text,
             font_size=13,
             bold=True,
-            color=NAVY_HEADING,
+            color=t_dark,
             valign=MSO_ANCHOR.MIDDLE,
         )
 
@@ -579,10 +608,16 @@ def _render_revision_pair_slide(
     pair: list[dict[str, Any]],
     pair_idx: int,
     total_pairs: int,
+    theme: dict[str, Any] | None = None,
 ) -> Any:
     """Full-bleed 2-column Revision split (edge-to-edge #F8FAFC left & #F1F5F9 right, zero floating boxes)."""
+    t = theme or PRESET_THEMES["revision"]
+    t_primary = t["primary"]
+    t_dark = t["dark_heading"]
+    t_tint = t["soft_tint"]
+
     slide = prs.slides.add_slide(blank_layout)
-    _add_content_chrome(slide, logo_path, institution_name, breadcrumb)
+    _add_content_chrome(slide, logo_path, institution_name, breadcrumb, accent_color=t_primary)
 
     mid_x = SLIDE_WIDTH_IN / 2  # 6.6665
     if len(pair) == 2:
@@ -603,17 +638,17 @@ def _render_revision_pair_slide(
         font_name=FONT_HEADING,
         valign=MSO_ANCHOR.MIDDLE,
     )
-    _add_rect(slide, SLIDE_WIDTH_IN - MARGIN_X - 2.25, 0.96, 2.25, 0.36, MINT_BG, line_color=MINT_BORDER, rounded=True)
+    _add_rect(slide, SLIDE_WIDTH_IN - MARGIN_X - 2.25, 0.96, 2.25, 0.36, t_tint, line_color=t_primary, rounded=True)
     _add_textbox(
         slide,
         SLIDE_WIDTH_IN - MARGIN_X - 2.20,
         0.98,
         2.15,
         0.32,
-        "HIGH-YIELD REVIEW",
+        t["label"],
         font_size=9,
         bold=True,
-        color=EMERALD_ACCENT,
+        color=t_dark,
         align=PP_ALIGN.CENTER,
         valign=MSO_ANCHOR.MIDDLE,
     )
@@ -624,9 +659,8 @@ def _render_revision_pair_slide(
         sp = item["sp"]
         col_left = MARGIN_X if idx == 0 else (mid_x + 0.45)
         col_w = (mid_x - MARGIN_X - 0.35) if len(pair) == 2 else CONTENT_WIDTH
-        col_accent = ROYAL_BLUE if idx == 0 else EMERALD_ACCENT
 
-        _add_rect(slide, col_left, 1.66, 0.07, 0.46, col_accent)
+        _add_rect(slide, col_left, 1.66, 0.07, 0.46, t_primary)
         _add_textbox(
             slide,
             col_left + 0.18,
@@ -664,8 +698,8 @@ def _render_revision_pair_slide(
             fy = FOOTER_TOP - formula_h
             zone_x = 0.10 if idx == 0 else mid_x
             zone_bw = (mid_x - 0.10) if idx == 0 else (SLIDE_WIDTH_IN - mid_x)
-            _add_rect(slide, zone_x, fy, zone_bw, formula_h, MINT_BG)
-            _add_rect(slide, zone_x, fy, 0.07, formula_h, EMERALD_ACCENT)
+            _add_rect(slide, zone_x, fy, zone_bw, formula_h, t_tint)
+            _add_rect(slide, zone_x, fy, 0.07, formula_h, t_primary)
             _add_textbox(
                 slide,
                 col_left,
@@ -675,7 +709,7 @@ def _render_revision_pair_slide(
                 formula,
                 font_size=11,
                 bold=True,
-                color=EMERALD_ACCENT,
+                color=t_dark,
                 valign=MSO_ANCHOR.MIDDLE,
             )
 
@@ -709,11 +743,11 @@ def compile_lecture_pptx(
     blank_layout = prs.slide_layouts[6]
 
     preset = normalize_preset(deck_preset)
-    preset_badges = {
-        "full_lecture": "FULL LECTURE",
-        "revision": "REVISION BRIEF",
-        "lab_briefing": "LAB BRIEFING",
-    }
+    theme = PRESET_THEMES[preset]
+    t_primary = theme["primary"]
+    t_dark = theme["dark_heading"]
+    t_tint = theme["soft_tint"]
+    preset_badges = {k: v["label"] for k, v in PRESET_THEMES.items() if k != "practical"}
 
     if preset == "revision":
         use_agenda = False if include_agenda is None else include_agenda
@@ -762,10 +796,10 @@ def compile_lecture_pptx(
     # ------------------------------------------------------------------
     title_slide = prs.slides.add_slide(blank_layout)
     _add_gradient_bg(title_slide, NAVY_GRAD_START, NAVY_GRAD_END, angle=30.0)
-    # Left & top subtle executive accent bands
-    _add_rect(title_slide, 0, 0, 0.18, SLIDE_HEIGHT_IN, ROYAL_BLUE)
-    _add_rect(title_slide, 0.18, 0, 0.04, SLIDE_HEIGHT_IN, EMERALD_BRIGHT)
-    _add_rect(title_slide, 0.22, 0, SLIDE_WIDTH_IN - 0.22, 0.08, ROYAL_BLUE)
+    # Left & top subtle preset-accented executive bands
+    _add_rect(title_slide, 0, 0, 0.18, SLIDE_HEIGHT_IN, t_primary)
+    _add_rect(title_slide, 0.18, 0, 0.04, SLIDE_HEIGHT_IN, t_tint)
+    _add_rect(title_slide, 0.22, 0, SLIDE_WIDTH_IN - 0.22, 0.08, t_primary)
 
     content_x = 1.05
     if logo_path and logo_path.exists():
@@ -804,7 +838,7 @@ def compile_lecture_pptx(
     pill_parts.append(preset_badges[preset])
     pill_text = "  •  ".join(pill_parts)
     pill_w = min(6.4, max(3.6, len(pill_text) * 0.115 + 0.6))
-    _add_rect(title_slide, content_x, hero_top, pill_w, 0.40, MINT_BG, line_color=EMERALD_BRIGHT, line_pt=1.0, rounded=True)
+    _add_rect(title_slide, content_x, hero_top, pill_w, 0.40, t_tint, line_color=t_primary, line_pt=1.0, rounded=True)
     _add_textbox(
         title_slide,
         content_x + 0.14,
@@ -814,7 +848,7 @@ def compile_lecture_pptx(
         pill_text,
         font_size=11,
         bold=True,
-        color=EMERALD_ACCENT,
+        color=t_dark,
         valign=MSO_ANCHOR.MIDDLE,
     )
 
@@ -994,6 +1028,7 @@ def compile_lecture_pptx(
                 pair=pair,
                 pair_idx=p_idx,
                 total_pairs=len(pairs),
+                theme=theme,
             )
             footer_slides.append((rev_slide, pair[0]["topic"].get("title", primary_topic_label), False))
     else:
@@ -1005,13 +1040,13 @@ def compile_lecture_pptx(
             unit_title = unit.get("title", "Unit")
 
             if use_dividers:
-                # Full-bleed executive navy gradient section divider
+                # Full-bleed executive navy gradient section divider with subtle preset accent
                 div_slide = prs.slides.add_slide(blank_layout)
                 _add_gradient_bg(div_slide, NAVY_GRAD_START, NAVY_GRAD_END, angle=25.0)
-                _add_rect(div_slide, 0, 0, 0.16, SLIDE_HEIGHT_IN, EMERALD_BRIGHT)
+                _add_rect(div_slide, 0, 0, 0.16, SLIDE_HEIGHT_IN, t_primary)
                 _place_logo_seamless(div_slide, logo_path, SLIDE_WIDTH_IN - MARGIN_X - 0.72, 0.45, 0.72, 0.72)
 
-                _add_rect(div_slide, 1.05, 1.95, 1.75, 0.42, MINT_BG, line_color=EMERALD_BRIGHT, rounded=True)
+                _add_rect(div_slide, 1.05, 1.95, 1.75, 0.42, t_tint, line_color=t_primary, rounded=True)
                 _add_textbox(
                     div_slide,
                     1.05,
@@ -1021,7 +1056,7 @@ def compile_lecture_pptx(
                     f"UNIT {unit_num}",
                     font_size=12,
                     bold=True,
-                    color=EMERALD_ACCENT,
+                    color=t_dark,
                     align=PP_ALIGN.CENTER,
                     valign=MSO_ANCHOR.MIDDLE,
                 )
@@ -1103,6 +1138,7 @@ def compile_lecture_pptx(
                             speaker_notes=full_speaker_note,
                             image_paths=sp_images if page_idx == 0 else None,
                             step_prefix="STEP" if preset == "lab_briefing" else "",
+                            theme=theme,
                         )
                         running_idx += len(b_chunk)
                         footer_slides.append((slide, topic_title, False))
@@ -1141,6 +1177,7 @@ def compile_lecture_pptx(
                 callout_text=custom_callout if is_last_page else "",
                 speaker_notes=custom_note_text,
                 step_prefix="STEP" if preset == "lab_briefing" else "",
+                theme=theme,
             )
             running_idx += len(b_chunk)
             footer_slides.append((slide, primary_topic_label, False))
@@ -1166,12 +1203,12 @@ def compile_lecture_pptx(
             "lab_briefing": "Lab Milestones to Verify",
         }[preset]
 
-        _add_content_chrome(sum_slide, logo_path, inst_name, f"{course_code} — {course_title}  |  {closing_bc}")
+        _add_content_chrome(sum_slide, logo_path, inst_name, f"{course_code} — {course_title}  |  {closing_bc}", accent_color=t_primary)
 
-        # Full-height right mint pane
+        # Full-height right preset-tinted pane
         split_x = 8.15
-        _add_rect(sum_slide, split_x, ZONE_TOP, SLIDE_WIDTH_IN - split_x, FOOTER_TOP - ZONE_TOP, MINT_BG)
-        _add_rect(sum_slide, split_x, ZONE_TOP, 0.04, FOOTER_TOP - ZONE_TOP, EMERALD_ACCENT)
+        _add_rect(sum_slide, split_x, ZONE_TOP, SLIDE_WIDTH_IN - split_x, FOOTER_TOP - ZONE_TOP, t_tint)
+        _add_rect(sum_slide, split_x, ZONE_TOP, 0.04, FOOTER_TOP - ZONE_TOP, t_primary)
 
         _add_textbox(
             sum_slide,
@@ -1227,7 +1264,7 @@ def compile_lecture_pptx(
             "Lab Submission & Notes" if preset == "lab_briefing" else "Faculty Notes & Next Steps",
             font_size=17,
             bold=True,
-            color=EMERALD_ACCENT,
+            color=t_dark,
         )
         default_closing = {
             "full_lecture": (

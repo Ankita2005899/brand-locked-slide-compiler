@@ -198,11 +198,17 @@
       <aside class="sticky-panel slidevault-summary">
         <div class="card">
           <div class="card-header">
-            <h2>3. Slide Order Preview</h2>
+            <div style="display:flex;align-items:center;gap:0.55rem;flex-wrap:wrap;">
+              <h2>3. Slide Order Preview</h2>
+              <span class="swatch" id="preset-theme-badge" style="border-color:#1D4ED8;background:#EFF6FF;color:#0F294A;">
+                <span class="swatch-dot" id="preset-theme-dot" style="background:#1D4ED8;"></span>
+                <span id="preset-theme-text">Full Lecture</span>
+              </span>
+            </div>
             <span class="muted" id="total-slides-label">1 slide</span>
           </div>
           <div class="card-body">
-            <div class="slide-preview">
+            <div class="slide-preview" id="slide-preview">
               <div class="preview-top">
                 <div>
                   <div class="preview-inst" id="preview-inst">INSTITUTION</div>
@@ -240,10 +246,30 @@
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
   <script>
+    const PRESET_THEMES = {
+      full_lecture: {
+        label: "Full Lecture",
+        primary: "#1D4ED8",
+        dark_heading: "#0F294A",
+        soft_tint: "#EFF6FF",
+      },
+      revision: {
+        label: "Revision",
+        primary: "#B45309",
+        dark_heading: "#451A03",
+        soft_tint: "#FFFBEB",
+      },
+      lab_briefing: {
+        label: "Lab Briefing",
+        primary: "#047857",
+        dark_heading: "#064E3B",
+        soft_tint: "#ECFDF5",
+      },
+    };
     const PRESET_LABELS = {
-      full_lecture: "Full Lecture",
-      revision: "Revision",
-      lab_briefing: "Lab Briefing",
+      full_lecture: PRESET_THEMES.full_lecture.label,
+      revision: PRESET_THEMES.revision.label,
+      lab_briefing: PRESET_THEMES.lab_briefing.label,
     };
 
     const state = {
@@ -310,6 +336,10 @@
       customBullets: document.getElementById("custom-bullets"),
       customNotes: document.getElementById("custom-notes"),
       totalSlidesLabel: document.getElementById("total-slides-label"),
+      presetThemeBadge: document.getElementById("preset-theme-badge"),
+      presetThemeDot: document.getElementById("preset-theme-dot"),
+      presetThemeText: document.getElementById("preset-theme-text"),
+      slidePreview: document.getElementById("slide-preview"),
       previewInst: document.getElementById("preview-inst"),
       previewTitle: document.getElementById("preview-title"),
       previewCourse: document.getElementById("preview-course"),
@@ -1189,8 +1219,32 @@
           : `Department | Course Code | Topic | ${faculty}`;
       }
 
+      const theme = PRESET_THEMES[state.preset] || PRESET_THEMES.full_lecture;
       els.previewFaculty.textContent = faculty;
-      els.previewPreset.textContent = PRESET_LABELS[state.preset] || "Full Lecture";
+      els.previewPreset.textContent = `${theme.label} • ${theme.primary}`;
+
+      if (els.presetThemeBadge) {
+        els.presetThemeBadge.style.background = theme.soft_tint;
+        els.presetThemeBadge.style.borderColor = theme.primary;
+        els.presetThemeBadge.style.color = theme.dark_heading;
+        els.presetThemeDot.style.background = theme.primary;
+        els.presetThemeText.textContent = `${theme.label} (${theme.primary})`;
+      }
+      if (els.slidePreview) {
+        els.slidePreview.style.borderColor = theme.primary;
+      }
+      els.presetPills.querySelectorAll(".preset-pill").forEach((pill) => {
+        const pt = PRESET_THEMES[pill.dataset.preset] || PRESET_THEMES.full_lecture;
+        if (pill.classList.contains("active")) {
+          pill.style.background = pt.primary;
+          pill.style.borderColor = pt.primary;
+          pill.style.color = "#FFFFFF";
+        } else {
+          pill.style.background = "#FFFFFF";
+          pill.style.borderColor = "";
+          pill.style.color = "";
+        }
+      });
 
       els.totalSlidesLabel.textContent = `${slides.length} slide${slides.length === 1 ? "" : "s"}`;
       els.slideOrderList.innerHTML = slides

@@ -223,6 +223,7 @@ class GenerateDeckRequest(BaseModel):
         "full_lecture",
         "revision",
         "lab_briefing",
+        "practical",
         "standard",
         "compact",
         "detailed",
