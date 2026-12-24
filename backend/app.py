@@ -624,13 +624,37 @@ def _prepare_deck_inputs(
             else:
                 lecture_title = cached.get("title", "Imported Lecture")
         chapter_title = cached.get("title", "Imported Lecture")
+        opted_out_names = {
+            str(im.get("name"))
+            for mp in source_mps
+            for sp in mp.get("subpoints", [])
+            for im in (sp.get("images") or [])
+            if im.get("enabled", True) is False and im.get("name")
+        }
+        chapter_img_paths: list[str] = []
+        for im in (cached.get("media") or []):
+            im_name = str(im.get("name") or "")
+            if not im_name or im_name in opted_out_names or im.get("enabled", True) is False:
+                continue
+            resolved = get_cached_media_path(payload.doc_id, im_name)
+            if resolved is not None and str(resolved) not in chapter_img_paths:
+                chapter_img_paths.append(str(resolved))
+            if len(chapter_img_paths) >= 2:
+                break
         course = {
             "course_code": course_code,
             "title": chapter_title,
             "department": department,
             "semester": f"Imported {cached.get('doc_type', '').upper()}",
         }
-        selected_units = [{"unit_number": 1, "title": chapter_title, "topics": filtered_topics}]
+        selected_units = [
+            {
+                "unit_number": 1,
+                "title": chapter_title,
+                "topics": filtered_topics,
+                "chapter_image_paths": chapter_img_paths,
+            }
+        ]
 
     # Mode B: Pre-loaded Syllabus Bank (topic_id)
     elif payload.topic_id:

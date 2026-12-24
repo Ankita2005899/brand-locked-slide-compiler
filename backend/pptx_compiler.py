@@ -452,8 +452,9 @@ def _add_content_chrome(
     department: str = "",
     accent_color: RGBColor = ROYAL_BLUE,
     theme: dict[str, Any] | None = None,
+    chapter_label: str = "",
 ) -> None:
-    """Airy editorial canvas matching reference screenshot: left vertical stripe, top rule, seamless top-left logo + inst/dept."""
+    """Airy editorial canvas matching reference screenshot: left vertical stripe, top rule, seamless inst/chapter + top-right logo."""
     t = theme or PRESET_THEMES["lecture"]
     canvas_bg = t["canvas_bg"]
     left_bar = t.get("left_bar", t["dark_heading"])
@@ -479,6 +480,14 @@ def _add_content_chrome(
     inst_right = (logo_rect[0] - 0.25) if logo_rect else (SLIDE_WIDTH_IN - MARGIN_X)
     inst_w = max(5.0, inst_right - 0.65)
 
+    dept_txt = department or "Academic Department"
+    chap_txt = (chapter_label or "").strip()
+    sub_hdr_line = (
+        f"{dept_txt}   •   Chapter: {chap_txt}"
+        if (chap_txt and chap_txt.lower() != dept_txt.lower())
+        else dept_txt
+    )
+
     _add_textbox(
         slide,
         0.65,
@@ -497,7 +506,7 @@ def _add_content_chrome(
         0.52,
         inst_w,
         0.28,
-        department or "Academic Department",
+        sub_hdr_line,
         font_size=12,
         color=meta_fg,
         font_name=FONT_BODY,
@@ -652,6 +661,7 @@ def _render_bullet_card_slide(
     image_paths: list[Path] | None = None,
     step_prefix: str = "",
     theme: dict[str, Any] | None = None,
+    chapter_label: str = "",
 ) -> Any:
     """Airy 2-column editorial content slide matching reference screenshot: open top inst+logo, center hairline, non-overlapping diagram & callout."""
     t = theme or PRESET_THEMES["lecture"]
@@ -662,7 +672,15 @@ def _render_bullet_card_slide(
     body_fg = t_dark if t.get("header_is_light") else TEXT_BODY
 
     slide = prs.slides.add_slide(blank_layout)
-    _add_content_chrome(slide, logo_path, institution_name, department, accent_color=t_primary, theme=t)
+    _add_content_chrome(
+        slide,
+        logo_path,
+        institution_name,
+        department,
+        accent_color=t_primary,
+        theme=t,
+        chapter_label=chapter_label,
+    )
 
     valid_images = [Path(p) for p in (image_paths or []) if Path(p).exists()][:2]
     has_images = len(valid_images) > 0
@@ -1089,19 +1107,31 @@ def compile_lecture_pptx(
         flush=True,
     )
 
+    has_extracted_media = any(
+        Path(p).exists()
+        for unit in selected_units
+        for p in (unit.get("chapter_image_paths") or [])
+    ) or any(
+        Path(p).exists()
+        for unit in selected_units
+        for t_obj in unit.get("topics", [])
+        for sp_obj in t_obj.get("subpoints", [])
+        for p in (sp_obj.get("image_paths") or [])
+    )
+
     if preset == "revision":
         use_agenda = False if include_agenda is None else include_agenda
-        use_dividers = False if include_unit_dividers is None else include_unit_dividers
+        use_dividers = has_extracted_media if include_unit_dividers is None else include_unit_dividers
         use_summary = True if include_summary is None else include_summary
         bullet_cap = max_bullets_per_slide or 4
     elif preset == "practical":
         use_agenda = False if include_agenda is None else include_agenda
-        use_dividers = False if include_unit_dividers is None else include_unit_dividers
+        use_dividers = has_extracted_media if include_unit_dividers is None else include_unit_dividers
         use_summary = True if include_summary is None else include_summary
         bullet_cap = max_bullets_per_slide or 4
     else:
         use_agenda = False if include_agenda is None else include_agenda
-        use_dividers = False if include_unit_dividers is None else include_unit_dividers
+        use_dividers = has_extracted_media if include_unit_dividers is None else include_unit_dividers
         use_summary = True if include_summary is None else include_summary
         bullet_cap = max_bullets_per_slide or 5
 
@@ -1473,7 +1503,10 @@ def compile_lecture_pptx(
 
     max_items_fit = 6 if ov_h >= 4.4 else 5
     shown_items = overview_items[:max_items_fit]
-    list_pt = 15 if len(shown_items) <= 3 else (13.5 if len(shown_items) <= 5 else 12)
+    total_chars = sum(len(it) for it in shown_items)
+    list_pt = 15 if (len(shown_items) <= 3 and total_chars <= 180) else (
+        13 if (len(shown_items) <= 5 and total_chars <= 310) else 11.5
+    )
     ov_box = title_slide.shapes.add_textbox(
         Inches(right_x + 0.24),
         Inches(ov_top + 0.68),
@@ -1626,7 +1659,7 @@ def compile_lecture_pptx(
         unit_title = unit.get("title", "Unit")
 
         if use_dividers:
-            # Bright Chapter Overview / Section Opener placing extracted section images in media slot
+            # Slide 2: Chapter Overview / Section Opener placing extracted chapter/section images in media slot (never on Slide 1)
             section_imgs: list[Path] = []
             for t_obj in topics:
                 for sp_obj in t_obj.get("subpoints", []):
@@ -1640,6 +1673,32 @@ def compile_lecture_pptx(
                         break
                 if len(section_imgs) >= 2:
                     break
+            if not section_imgs:
+                for p_raw in unit.get("chapter_image_paths", []) or []:
+                    p_obj = Path(p_raw)
+                    if p_obj.exists() and p_obj not in section_imgs:
+                        section_imgs.append(p_obj)
+                    if len(section_imgs) >= 2:
+                        break
+
+            opener_bullets: list[str] = []
+            seen_op: set[str] = set()
+            for t_obj in topics[:4]:
+                t_lbl = _clean_cover_title(t_obj.get("title", "Topic"))
+                if t_lbl and t_lbl.lower() not in seen_op:
+                    seen_op.add(t_lbl.lower())
+                    opener_bullets.append(t_lbl)
+            if len(opener_bullets) < 4:
+                for t_obj in topics:
+                    for sp_obj in t_obj.get("subpoints", []):
+                        sp_lbl = _clean_cover_title(sp_obj.get("slide_title") or sp_obj.get("label") or "")
+                        if sp_lbl and sp_lbl.lower() not in seen_op:
+                            seen_op.add(sp_lbl.lower())
+                            opener_bullets.append(sp_lbl)
+                        if len(opener_bullets) >= 4:
+                            break
+                    if len(opener_bullets) >= 4:
+                        break
 
             div_slide = _render_bullet_card_slide(
                 prs=prs,
@@ -1648,18 +1707,19 @@ def compile_lecture_pptx(
                 institution_name=inst_name,
                 department=department,
                 subtitle_meta=f"{faculty_name}  |  Chapter Overview",
-                pill_label=f"UNIT {unit_num} • {preset_badges[preset]}",
-                heading=unit_title,
+                pill_label=f"UNIT {unit_num} • CHAPTER OVERVIEW",
+                heading=_clean_cover_title(unit_title) or chapter_name,
                 badge_label=f"Unit {unit_num}",
-                bullets=[t_obj.get("title", "Topic") for t_obj in topics[:4]],
+                bullets=opener_bullets or [chapter_name],
                 start_index=1,
                 callout_title="Chapter Continuity",
                 callout_text=f"Chapter: {chapter_name}  •  {len(topics)} Topic(s) Covered",
-                speaker_notes=f"Unit {unit_num}: {unit_title}",
+                speaker_notes=f"Chapter Overview — Unit {unit_num}: {unit_title}",
                 image_paths=section_imgs if section_imgs else None,
                 theme=theme,
+                chapter_label=chapter_name,
             )
-            footer_slides.append((div_slide, unit_title, False))
+            footer_slides.append((div_slide, chapter_name, False))
 
         for topic in topics:
             topic_title = topic.get("title", "Topic")
@@ -1721,6 +1781,7 @@ def compile_lecture_pptx(
                         image_paths=sp_images if page_idx == 0 else None,
                         step_prefix=step_tag,
                         theme=theme,
+                        chapter_label=chapter_name,
                     )
                     running_idx += len(b_chunk)
                     footer_slides.append((slide, topic_title, False))
@@ -1762,6 +1823,7 @@ def compile_lecture_pptx(
                 speaker_notes=custom_note_text,
                 step_prefix="STEP" if preset == "practical" else "",
                 theme=theme,
+                chapter_label=chapter_name,
             )
             running_idx += len(b_chunk)
             footer_slides.append((slide, primary_topic_label, False))
@@ -1794,6 +1856,7 @@ def compile_lecture_pptx(
             department,
             accent_color=t_primary,
             theme=theme,
+            chapter_label=chapter_name,
         )
 
         _add_textbox(
