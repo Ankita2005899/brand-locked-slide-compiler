@@ -838,11 +838,11 @@ def _render_revision_pair_slide(
     t_tint = t["soft_tint"]
 
     slide = prs.slides.add_slide(blank_layout)
-    _add_content_chrome(slide, logo_path, institution_name, breadcrumb, accent_color=t_primary)
+    _add_content_chrome(slide, logo_path, institution_name, breadcrumb, accent_color=t_primary, theme=t)
 
     mid_x = SLIDE_WIDTH_IN / 2  # 6.6665
     if len(pair) == 2:
-        _add_rect(slide, mid_x, ZONE_TOP, SLIDE_WIDTH_IN - mid_x, FOOTER_TOP - ZONE_TOP, SLATE_PANEL)
+        _add_rect(slide, mid_x, ZONE_TOP, SLIDE_WIDTH_IN - mid_x, FOOTER_TOP - ZONE_TOP, t["panel_bg"])
         _add_rect(slide, mid_x, ZONE_TOP, 0.02, FOOTER_TOP - ZONE_TOP, RULE_SUBTLE)
 
     # Top title banner strip
@@ -855,7 +855,7 @@ def _render_revision_pair_slide(
         f"Rapid Revision Summary ({pair_idx + 1}/{total_pairs})",
         font_size=TITLE_PT_SLIDE,
         bold=True,
-        color=NAVY_HEADING,
+        color=t_dark,
         font_name=FONT_HEADING,
         valign=MSO_ANCHOR.MIDDLE,
     )
@@ -891,7 +891,7 @@ def _render_revision_pair_slide(
             sp.get("slide_title") or sp.get("label", "Concept"),
             font_size=17,
             bold=True,
-            color=NAVY_HEADING,
+            color=t_dark,
             valign=MSO_ANCHOR.MIDDLE,
         )
 
@@ -913,7 +913,7 @@ def _render_revision_pair_slide(
             r.text = f"▪  {clipped}"
             r.font.name = FONT_BODY
             r.font.size = Pt(b_pt)
-            r.font.color.rgb = TEXT_BODY
+            r.font.color.rgb = t_dark if t.get("header_is_light") else TEXT_BODY
 
         if formula:
             fy = FOOTER_TOP - formula_h
@@ -1210,7 +1210,14 @@ def compile_lecture_pptx(
         agenda_chunks = _chunk_list(all_subpoints, 6)
         for chunk_idx, chunk in enumerate(agenda_chunks):
             slide = prs.slides.add_slide(blank_layout)
-            _add_content_chrome(slide, logo_path, inst_name, f"{course_code} — {course_title}  |  Lecture Roadmap")
+            _add_content_chrome(
+                slide,
+                logo_path,
+                inst_name,
+                f"{course_code} — {course_title}  |  Lecture Roadmap",
+                accent_color=t_primary,
+                theme=theme,
+            )
 
             title_suffix = f" ({chunk_idx + 1}/{len(agenda_chunks)})" if len(agenda_chunks) > 1 else ""
             _add_textbox(
@@ -1222,7 +1229,7 @@ def compile_lecture_pptx(
                 f"Lecture Agenda & Covered Concepts{title_suffix}",
                 font_size=TITLE_PT_SLIDE,
                 bold=True,
-                color=NAVY_HEADING,
+                color=t_dark,
                 font_name=FONT_HEADING,
                 valign=MSO_ANCHOR.MIDDLE,
             )
@@ -1237,7 +1244,7 @@ def compile_lecture_pptx(
                 y = 1.66 + idx * 0.86
                 if idx > 0:
                     _add_rect(slide, MARGIN_X, y - 0.06, CONTENT_WIDTH, 0.012, RULE_HAIRLINE)
-                _add_rect(slide, MARGIN_X, y + 0.14, 0.44, 0.44, NAVY_HEADING, rounded=True)
+                _add_rect(slide, MARGIN_X, y + 0.14, 0.44, 0.44, t_primary, rounded=True)
                 _add_textbox(
                     slide,
                     MARGIN_X,
@@ -1252,7 +1259,7 @@ def compile_lecture_pptx(
                     valign=MSO_ANCHOR.MIDDLE,
                 )
                 slide_t = sp.get("slide_title") or sp.get("label", "Slide")
-                _add_textbox(slide, MARGIN_X + 0.62, y + 0.06, 8.9, 0.34, slide_t, font_size=16, bold=True, color=NAVY_HEADING)
+                _add_textbox(slide, MARGIN_X + 0.62, y + 0.06, 8.9, 0.34, slide_t, font_size=16, bold=True, color=t_dark)
                 _add_textbox(
                     slide,
                     MARGIN_X + 0.62,
@@ -1269,8 +1276,8 @@ def compile_lecture_pptx(
                     y + 0.18,
                     2.25,
                     0.36,
-                    MINT_BG,
-                    line_color=MINT_BORDER,
+                    t_tint,
+                    line_color=t_primary,
                     rounded=True,
                 )
                 _add_textbox(
@@ -1282,7 +1289,7 @@ def compile_lecture_pptx(
                     sp.get("label", "Concept"),
                     font_size=10,
                     bold=True,
-                    color=EMERALD_ACCENT,
+                    color=t_dark,
                     align=PP_ALIGN.CENTER,
                     valign=MSO_ANCHOR.MIDDLE,
                 )
@@ -1304,9 +1311,12 @@ def compile_lecture_pptx(
         if use_dividers:
             div_slide = prs.slides.add_slide(blank_layout)
             _set_slide_bg(div_slide, theme["cover_bg_solid"])
-            _add_gradient_bg(div_slide, theme["cover_grad_start"], theme["cover_grad_end"], angle=25.0)
+            if theme.get("cover_is_light"):
+                _add_rect(div_slide, 0, 0, SLIDE_WIDTH_IN, SLIDE_HEIGHT_IN, theme["cover_bg_solid"])
+            else:
+                _add_gradient_bg(div_slide, theme["cover_grad_start"], theme["cover_grad_end"], angle=25.0)
             _add_rect(div_slide, 0, 0, 0.16, SLIDE_HEIGHT_IN, t_primary)
-            _place_logo_seamless(div_slide, logo_path, SLIDE_WIDTH_IN - MARGIN_X - 0.72, 0.45, 0.72, 0.72)
+            _place_logo_seamless(div_slide, logo_path, SLIDE_WIDTH_IN - MARGIN_X - 1.40, 0.35, 1.40, 0.62, align_right=True)
 
             _add_rect(div_slide, 1.05, 1.95, 1.75, 0.42, t_tint, line_color=t_primary, rounded=True)
             _add_textbox(
@@ -1331,7 +1341,7 @@ def compile_lecture_pptx(
                 unit_title,
                 font_size=TITLE_PT_SECTION,
                 bold=True,
-                color=CARD_WHITE,
+                color=theme["cover_title_fg"],
                 font_name=FONT_HEADING,
             )
             topic_names = "  •  ".join(t.get("title", "") for t in topics[:4])
@@ -1345,10 +1355,10 @@ def compile_lecture_pptx(
                 0.9,
                 f"Covered Topics ({len(topics)}): {topic_names}",
                 font_size=16,
-                color=SLATE_LIGHT,
+                color=theme["cover_sub_fg"],
             )
             _set_speaker_notes(div_slide, f"Unit {unit_num}: {unit_title}\nTopics: {topic_names}")
-            footer_slides.append((div_slide, topics[0].get("title", unit_title), True))
+            footer_slides.append((div_slide, topics[0].get("title", unit_title), not theme.get("cover_is_light")))
 
         for topic in topics:
             topic_title = topic.get("title", "Topic")
