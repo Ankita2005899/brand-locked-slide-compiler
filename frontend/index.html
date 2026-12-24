@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Brand-Locked Lecture &amp; Slide Compiler</title>
+  <title>SlideVault — Brand-Locked PPT Compiler</title>
   <link rel="stylesheet" href="/styles.css" />
 </head>
 <body>
@@ -11,553 +11,215 @@
     <div class="topbar-inner">
       <div class="brand-lockup">
         <div class="brand-logo-wrap">
-          <img id="nav-logo" src="/assets/college_logo.png" alt="College Logo" />
+          <img id="nav-logo" src="/assets/college_logo.png" alt="College Badge" />
         </div>
         <div>
-          <h1 class="brand-title" id="nav-inst-name">Brand-Locked Lecture &amp; Slide Compiler</h1>
-          <p class="brand-subtitle" id="nav-inst-dept">100% Offline Institutional Slide Generator</p>
+          <h1 class="brand-title">SlideVault — Brand-Locked PPT Compiler</h1>
+          <p class="brand-subtitle" id="nav-inst-subtitle">Offline Institutional Lecture &amp; Slide Compiler</p>
         </div>
       </div>
 
       <nav class="nav-actions">
-        <span class="offline-pill" title="Zero external CDNs, fonts, or cloud calls">
+        <span class="offline-pill" title="100% Offline: zero external frameworks or CDNs">
           <span class="offline-dot"></span>
           Offline Ready
         </span>
-        <a href="/" class="nav-link active">Teacher Compiler</a>
-        <a href="/admin.html" class="nav-link">Admin &amp; Syllabus</a>
+        <a href="/" class="nav-link active">Slide Compiler</a>
+        <a href="/admin.html" class="nav-link">Admin Bank</a>
       </nav>
     </div>
   </header>
 
   <main class="container">
-    <div class="workspace-grid">
-      <!-- Left Column: Course & Checkbox Syllabus Picker -->
+    <div class="slidevault-grid">
+      <!-- Left Panel: Course -> Unit -> Topic, Search, Faculty, Presets, Counter -->
+      <aside>
+        <div class="card">
+          <div class="card-header">
+            <h2>1. Lecture Controls</h2>
+            <span class="muted" id="course-code-badge">--</span>
+          </div>
+          <div class="card-body">
+            <div class="field">
+              <label for="course-select">Course</label>
+              <select id="course-select"></select>
+            </div>
+
+            <div class="field">
+              <label for="unit-select">Unit</label>
+              <select id="unit-select"></select>
+            </div>
+
+            <div class="field">
+              <label for="topic-select">Topic</label>
+              <select id="topic-select"></select>
+            </div>
+
+            <div class="field">
+              <label for="filter-input">Quick Search Sub-points</label>
+              <input type="text" id="filter-input" placeholder="Filter by keyword or formula..." />
+            </div>
+
+            <div class="field">
+              <label for="faculty-name">Faculty Name</label>
+              <input type="text" id="faculty-name" value="Prof. Ankita Bandal" placeholder="Enter instructor name" required />
+            </div>
+
+            <div class="field">
+              <label>Deck Preset</label>
+              <div class="preset-pills" id="preset-pills" role="group" aria-label="Deck Preset">
+                <button type="button" class="preset-pill active" data-preset="full_lecture">Full Lecture</button>
+                <button type="button" class="preset-pill" data-preset="revision">Revision</button>
+                <button type="button" class="preset-pill" data-preset="lab_briefing">Lab Briefing</button>
+              </div>
+            </div>
+
+            <div class="selected-badge" aria-live="polite">
+              <span>Selected Slides</span>
+              <span class="selected-badge-count" id="selected-slides-badge">0</span>
+            </div>
+          </div>
+        </div>
+      </aside>
+
+      <!-- Center Main Area: Sub-point Checkbox Cards + Optional Custom Slide -->
       <section>
         <div class="card">
           <div class="card-header">
-            <h2>1. Select Course &amp; Syllabus Checkpoints</h2>
-            <span class="muted" id="course-meta-pill">Loading syllabus...</span>
+            <div>
+              <h2 id="topic-heading">2. Select Sub-point Slides</h2>
+              <div class="muted" id="topic-objective" style="margin-top:0.18rem;">Choose a topic from the left panel.</div>
+            </div>
+            <div class="toolbar-group">
+              <button type="button" class="btn btn-outline btn-sm" id="btn-select-all">Select All</button>
+              <button type="button" class="btn btn-outline btn-sm" id="btn-clear-all">Clear</button>
+            </div>
           </div>
           <div class="card-body">
-            <div class="form-row">
-              <div class="field" style="margin-bottom:0;">
-                <label for="course-select">Course</label>
-                <select id="course-select"></select>
-              </div>
-              <div class="field" style="margin-bottom:0;">
-                <label for="filter-input">Filter Sub-points / Topics</label>
-                <input type="text" id="filter-input" placeholder="Search keyword (e.g., Cost Function, AVL, Dijkstra)..." />
-              </div>
+            <div class="subpoint-list" id="subpoint-cards" style="margin-left:0;">
+              <p class="muted">Loading syllabus catalog...</p>
             </div>
-            <div class="muted" id="course-dept-line" style="margin-top:0.6rem;"></div>
           </div>
         </div>
 
-        <div class="card">
-          <div class="card-header">
-            <h2>2. Pick Lecture Slide Sub-points</h2>
-            <div class="toolbar-group">
-              <button type="button" class="btn btn-outline btn-sm" id="btn-defaults">Defaults</button>
-              <button type="button" class="btn btn-outline btn-sm" id="btn-select-all">Select All</button>
-              <button type="button" class="btn btn-outline btn-sm" id="btn-clear-all">Clear All</button>
+        <details class="collapsible-custom" id="custom-slide-drawer">
+          <summary>
+            <span>+ Add 1 Custom Slide (Optional One-Off Notes)</span>
+            <span class="muted" id="custom-slide-indicator">Optional</span>
+          </summary>
+          <div class="card-body">
+            <div class="field">
+              <label for="custom-deck-title">Custom Deck Title Override (Optional)</label>
+              <input type="text" id="custom-deck-title" placeholder="Leave blank to use selected Topic title" />
+            </div>
+            <div class="field">
+              <label for="custom-bullets">Custom Slide Bullet Points (One bullet per line)</label>
+              <textarea id="custom-bullets" rows="3" placeholder="e.g.&#10;Assignment 2 due Friday 5:00 PM&#10;Bring datasets for Lab Session 4"></textarea>
+            </div>
+            <div class="field" style="margin-bottom:0;">
+              <label for="custom-notes">One-Off Speaker / Summary Note</label>
+              <textarea id="custom-notes" rows="2" placeholder="Optional announcement or reference note for speaker notes & closing card..."></textarea>
             </div>
           </div>
-          <div class="card-body" id="syllabus-tree">
-            <p class="muted">Loading units and topics...</p>
-          </div>
-        </div>
+        </details>
       </section>
 
-      <!-- Right Column: Brand-Locked Metadata & Compile -->
-      <aside class="sticky-panel">
+      <!-- Right Summary Card: Live Mini-Preview of Slide Order & Generate CTA -->
+      <aside class="sticky-panel slidevault-summary">
         <div class="card">
           <div class="card-header">
-            <h2>3. Lecture Deck Settings</h2>
-            <span class="muted">Brand-Locked</span>
+            <h2>3. Slide Order Preview</h2>
+            <span class="muted" id="total-slides-label">1 slide</span>
           </div>
           <div class="card-body">
-            <!-- Miniature Live Brand-Locked Title Preview -->
-            <div class="slide-preview" id="slide-preview">
+            <div class="slide-preview">
               <div class="preview-top">
                 <div>
                   <div class="preview-inst" id="preview-inst">INSTITUTION</div>
-                  <div class="preview-title" id="preview-title">Lecture Title</div>
+                  <div class="preview-title" id="preview-title">Topic Title</div>
                   <div class="preview-course" id="preview-course">COURSE</div>
                 </div>
-                <img id="preview-logo" class="preview-logo" src="/assets/college_logo.png" alt="Logo Preview" />
+                <img id="preview-logo" class="preview-logo" src="/assets/college_logo.png" alt="College Logo" />
               </div>
               <div class="preview-meta">
-                <span id="preview-instructor">Instructor</span>
-                <span id="preview-date">Date</span>
+                <span id="preview-faculty">Faculty</span>
+                <span id="preview-preset">Full Lecture</span>
               </div>
             </div>
+
+            <ol class="slide-order-list" id="slide-order-list"></ol>
 
             <div class="brand-lock-box">
-              <div style="font-size:0.8rem;font-weight:700;color:var(--brand-primary);">
-                Institutional Brand Lock Active
+              <div style="font-size:0.78rem;font-weight:700;color:#065F46;">
+                Locked Institutional Footer
               </div>
-              <div class="muted" id="brand-footer-preview" style="font-size:0.74rem;margin-top:0.15rem;">
-                Logo, header bar, typography, and colors are locked by Admin settings.
-              </div>
-              <div class="swatch-row" id="swatch-row"></div>
-            </div>
-
-            <div class="stats-strip">
-              <div class="stat-box">
-                <div class="stat-num" id="stat-topics">0</div>
-                <div class="stat-lbl">Topics</div>
-              </div>
-              <div class="stat-box">
-                <div class="stat-num" id="stat-subpoints">0</div>
-                <div class="stat-lbl">Sub-points</div>
-              </div>
-              <div class="stat-box">
-                <div class="stat-num" id="stat-slides">1</div>
-                <div class="stat-lbl">Est. Slides</div>
+              <div class="muted" id="locked-footer-preview" style="font-size:0.75rem;margin-top:0.2rem;color:#065F46;">
+                Department | Course Code | Topic | Faculty Name
               </div>
             </div>
 
-            <form id="compile-form">
-              <div class="field">
-                <label for="lecture-title">Lecture Title</label>
-                <input type="text" id="lecture-title" required placeholder="e.g., Lecture 01: Supervised Regression" />
-              </div>
-
-              <div class="form-row">
-                <div class="field" style="margin-bottom:0;">
-                  <label for="instructor-name">Instructor Name</label>
-                  <input type="text" id="instructor-name" value="Prof. A. Sharma" />
-                </div>
-                <div class="field" style="margin-bottom:0;">
-                  <label for="lecture-date">Lecture Date</label>
-                  <input type="date" id="lecture-date" />
-                </div>
-              </div>
-
-              <div class="field">
-                <label for="deck-preset">Deck Preset</label>
-                <select id="deck-preset">
-                  <option value="standard" selected>Standard (Title + Agenda + Slides + Summary)</option>
-                  <option value="compact">Compact (Title + Sub-point Slides Only)</option>
-                  <option value="detailed">Detailed (Full Unit Dividers + 4 Bullets/Slide)</option>
-                </select>
-              </div>
-
-              <div class="field">
-                <label for="max-per-slide">Max Bullets per Sub-point Slide</label>
-                <select id="max-per-slide">
-                  <option value="4">4 bullets per slide (Spacious)</option>
-                  <option value="5" selected>5 bullets per slide (Standard)</option>
-                  <option value="6">6 bullets per slide (Compact)</option>
-                </select>
-              </div>
-
-              <div class="toggle-grid">
-                <label class="toggle-item">
-                  <input type="checkbox" id="opt-agenda" checked />
-                  <span>Agenda Slide</span>
-                </label>
-                <label class="toggle-item">
-                  <input type="checkbox" id="opt-dividers" checked />
-                  <span>Unit Dividers</span>
-                </label>
-                <label class="toggle-item">
-                  <input type="checkbox" id="opt-details" checked />
-                  <span>Formulas &amp; Notes</span>
-                </label>
-                <label class="toggle-item">
-                  <input type="checkbox" id="opt-summary" checked />
-                  <span>Summary &amp; Q&amp;A</span>
-                </label>
-              </div>
-
-              <div class="field">
-                <label for="custom-bullets">Optional Custom Bullets (Added as Extra Branded Slide)</label>
-                <textarea id="custom-bullets" rows="2" placeholder="One custom bullet point per line (optional)..."></textarea>
-              </div>
-
-              <div class="field">
-                <label for="custom-notes">Optional Summary / Homework Note</label>
-                <textarea id="custom-notes" rows="2" placeholder="Optional announcement or tutorial prompt for the closing slide..."></textarea>
-              </div>
-
-              <button type="submit" class="btn btn-primary btn-block" id="btn-compile">
-                Compile &amp; Download .pptx
-              </button>
-              <div class="status-banner" id="compile-status"></div>
-            </form>
+            <button type="button" class="btn btn-primary btn-block" id="btn-generate">
+              Generate Branded PPTX
+            </button>
           </div>
         </div>
       </aside>
     </div>
   </main>
 
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
   <script>
+    const PRESET_LABELS = {
+      full_lecture: "Full Lecture",
+      revision: "Revision",
+      lab_briefing: "Lab Briefing",
+    };
+
     const state = {
-      bank: null,
-      selectedCourseId: null,
-      selectedIds: new Set(),
+      catalog: null,
+      courseId: null,
+      unitId: null,
+      topicId: null,
+      topicPayload: null,
+      selectedPointIds: new Set(),
+      preset: "full_lecture",
       filterText: "",
+      toastTimer: null,
     };
 
     const els = {
       navLogo: document.getElementById("nav-logo"),
-      navInstName: document.getElementById("nav-inst-name"),
-      navInstDept: document.getElementById("nav-inst-dept"),
+      navInstSubtitle: document.getElementById("nav-inst-subtitle"),
+      courseCodeBadge: document.getElementById("course-code-badge"),
       courseSelect: document.getElementById("course-select"),
-      courseMetaPill: document.getElementById("course-meta-pill"),
-      courseDeptLine: document.getElementById("course-dept-line"),
+      unitSelect: document.getElementById("unit-select"),
+      topicSelect: document.getElementById("topic-select"),
       filterInput: document.getElementById("filter-input"),
-      syllabusTree: document.getElementById("syllabus-tree"),
-      btnDefaults: document.getElementById("btn-defaults"),
+      facultyName: document.getElementById("faculty-name"),
+      presetPills: document.getElementById("preset-pills"),
+      selectedSlidesBadge: document.getElementById("selected-slides-badge"),
+      topicHeading: document.getElementById("topic-heading"),
+      topicObjective: document.getElementById("topic-objective"),
+      subpointCards: document.getElementById("subpoint-cards"),
       btnSelectAll: document.getElementById("btn-select-all"),
       btnClearAll: document.getElementById("btn-clear-all"),
-      swatchRow: document.getElementById("swatch-row"),
-      brandFooterPreview: document.getElementById("brand-footer-preview"),
-      statTopics: document.getElementById("stat-topics"),
-      statSubpoints: document.getElementById("stat-subpoints"),
-      statSlides: document.getElementById("stat-slides"),
-      lectureTitle: document.getElementById("lecture-title"),
-      instructorName: document.getElementById("instructor-name"),
-      lectureDate: document.getElementById("lecture-date"),
-      deckPreset: document.getElementById("deck-preset"),
-      maxPerSlide: document.getElementById("max-per-slide"),
-      optAgenda: document.getElementById("opt-agenda"),
-      optDividers: document.getElementById("opt-dividers"),
-      optDetails: document.getElementById("opt-details"),
-      optSummary: document.getElementById("opt-summary"),
+      customSlideIndicator: document.getElementById("custom-slide-indicator"),
+      customDeckTitle: document.getElementById("custom-deck-title"),
       customBullets: document.getElementById("custom-bullets"),
       customNotes: document.getElementById("custom-notes"),
-      compileForm: document.getElementById("compile-form"),
-      btnCompile: document.getElementById("btn-compile"),
-      compileStatus: document.getElementById("compile-status"),
+      totalSlidesLabel: document.getElementById("total-slides-label"),
       previewInst: document.getElementById("preview-inst"),
       previewTitle: document.getElementById("preview-title"),
       previewCourse: document.getElementById("preview-course"),
-      previewInstructor: document.getElementById("preview-instructor"),
-      previewDate: document.getElementById("preview-date"),
       previewLogo: document.getElementById("preview-logo"),
+      previewFaculty: document.getElementById("preview-faculty"),
+      previewPreset: document.getElementById("preview-preset"),
+      slideOrderList: document.getElementById("slide-order-list"),
+      lockedFooterPreview: document.getElementById("locked-footer-preview"),
+      btnGenerate: document.getElementById("btn-generate"),
+      toast: document.getElementById("toast"),
     };
-
-    function setDefaultDate() {
-      els.lectureDate.value = new Date().toISOString().slice(0, 10);
-    }
-
-    function applyBranding(inst) {
-      if (!inst) return;
-      const root = document.documentElement;
-      if (inst.primary_color) root.style.setProperty("--brand-primary", inst.primary_color);
-      if (inst.accent_color) root.style.setProperty("--brand-accent", inst.accent_color);
-      if (inst.surface_color) root.style.setProperty("--brand-surface", inst.surface_color);
-      if (inst.text_color) root.style.setProperty("--brand-text", inst.text_color);
-
-      els.navInstName.textContent = inst.name || "Brand-Locked Lecture & Slide Compiler";
-      els.navInstDept.textContent = inst.department || "100% Offline Institutional Slide Generator";
-      els.previewInst.textContent = (inst.name || "Institution").toUpperCase();
-
-      const logoUrl = `/assets/college_logo.png?t=${Date.now()}`;
-      els.navLogo.src = logoUrl;
-      els.previewLogo.src = logoUrl;
-
-      const swatches = [
-        { label: "Primary", color: inst.primary_color || "#1B365D" },
-        { label: "Accent", color: inst.accent_color || "#C59B27" },
-        { label: "Surface", color: inst.surface_color || "#F4F6FA" },
-      ];
-      els.swatchRow.innerHTML = swatches
-        .map(
-          (s) =>
-            `<span class="swatch"><span class="swatch-dot" style="background:${s.color};"></span>${s.label} ${s.color}</span>`
-        )
-        .join("");
-    }
-
-    function getCurrentCourse() {
-      if (!state.bank || !state.bank.courses) return null;
-      return state.bank.courses.find((c) => c.id === state.selectedCourseId) || state.bank.courses[0] || null;
-    }
-
-    function getCourseCode(course) {
-      return course?.course_code || course?.code || "COURSE";
-    }
-
-    function populateCourseSelect() {
-      const courses = state.bank?.courses || [];
-      els.courseSelect.innerHTML = "";
-      if (!courses.length) {
-        els.courseSelect.innerHTML = `<option value="">No courses available (add in Admin)</option>`;
-        return;
-      }
-      courses.forEach((course) => {
-        const opt = document.createElement("option");
-        opt.value = course.id;
-        opt.textContent = `${getCourseCode(course)} — ${course.title} (${course.semester || "Term"})`;
-        els.courseSelect.appendChild(opt);
-      });
-      if (!state.selectedCourseId || !courses.some((c) => c.id === state.selectedCourseId)) {
-        state.selectedCourseId = courses[0].id;
-      }
-      els.courseSelect.value = state.selectedCourseId;
-    }
-
-    function selectDefaultSubpoints(course) {
-      state.selectedIds.clear();
-      if (!course || !course.units?.length) return;
-      (course.units || []).forEach((u) =>
-        (u.topics || []).forEach((t) =>
-          (t.subpoints || []).forEach((sp) => {
-            if (sp.default_selected) state.selectedIds.add(sp.id);
-          })
-        )
-      );
-      if (state.selectedIds.size === 0) {
-        const firstTopic = course.units[0]?.topics?.[0];
-        if (firstTopic) {
-          (firstTopic.subpoints || []).forEach((sp) => state.selectedIds.add(sp.id));
-        }
-      }
-      const code = getCourseCode(course);
-      const firstUnit = course.units[0];
-      els.lectureTitle.value = firstUnit ? `${code}: ${firstUnit.title}` : `${code}: ${course.title}`;
-    }
-
-    function renderSyllabusTree() {
-      const course = getCurrentCourse();
-      if (!course) {
-        els.syllabusTree.innerHTML = `<p class="muted">No course found. Open <strong>Admin &amp; Syllabus</strong> to create one.</p>`;
-        els.courseMetaPill.textContent = "0 units";
-        els.courseDeptLine.textContent = "";
-        updateStats();
-        return;
-      }
-
-      const unitCount = course.units?.length || 0;
-      const topicCount = (course.units || []).reduce((acc, u) => acc + (u.topics?.length || 0), 0);
-      els.courseMetaPill.textContent = `${course.semester || "Term"} • ${unitCount} Units • ${topicCount} Topics`;
-      els.courseDeptLine.textContent = `${course.department || state.bank?.institution?.department || ""} • Footer: ${course.footer_text || state.bank?.institution?.footer_text || ""}`;
-      els.brandFooterPreview.textContent = `Footer: ${course.footer_text || state.bank?.institution?.footer_text || "Locked Institutional Footer"}`;
-
-      const query = state.filterText.trim().toLowerCase();
-      let html = "";
-
-      (course.units || []).forEach((unit) => {
-        const visibleTopics = (unit.topics || []).filter((topic) => {
-          if (!query) return true;
-          const matchTopic =
-            topic.title.toLowerCase().includes(query) ||
-            (topic.learning_objective || "").toLowerCase().includes(query);
-          const matchSub = (topic.subpoints || []).some(
-            (sp) =>
-              (sp.label || "").toLowerCase().includes(query) ||
-              (sp.slide_title || "").toLowerCase().includes(query) ||
-              (sp.formula_or_note || "").toLowerCase().includes(query) ||
-              (sp.bullets || []).some((b) => b.toLowerCase().includes(query))
-          );
-          return matchTopic || matchSub;
-        });
-
-        if (!visibleTopics.length) return;
-
-        const unitSubIds = visibleTopics.flatMap((t) => (t.subpoints || []).map((s) => s.id));
-        const unitCheckedCount = unitSubIds.filter((id) => state.selectedIds.has(id)).length;
-        const unitAllChecked = unitSubIds.length > 0 && unitCheckedCount === unitSubIds.length;
-
-        html += `
-          <div class="unit-block" data-unit-id="${unit.id}">
-            <div class="unit-header">
-              <label class="unit-label">
-                <input type="checkbox" class="unit-checkbox" data-unit-id="${unit.id}" ${unitAllChecked ? "checked" : ""} />
-                <span class="unit-badge">UNIT ${unit.unit_number}</span>
-                <span>${escapeHtml(unit.title)}</span>
-              </label>
-              <span class="muted">${unitCheckedCount}/${unitSubIds.length} selected</span>
-            </div>
-        `;
-
-        visibleTopics.forEach((topic) => {
-          const spIds = (topic.subpoints || []).map((s) => s.id);
-          const checkedCount = spIds.filter((id) => state.selectedIds.has(id)).length;
-          const topicChecked = spIds.length > 0 && checkedCount === spIds.length;
-
-          html += `
-            <div class="topic-card" data-topic-id="${topic.id}">
-              <div class="topic-header">
-                <label class="topic-label">
-                  <input type="checkbox" class="topic-checkbox" data-topic-id="${topic.id}" ${topicChecked ? "checked" : ""} />
-                  <span>${escapeHtml(topic.title)}</span>
-                </label>
-                <span class="muted">${checkedCount}/${spIds.length}</span>
-              </div>
-              ${
-                topic.learning_objective
-                  ? `<p class="topic-objective">${escapeHtml(topic.learning_objective)}</p>`
-                  : ""
-              }
-              <div class="subpoint-list">
-                ${(topic.subpoints || [])
-                  .map((sp) => {
-                    const checked = state.selectedIds.has(sp.id);
-                    const bullets = sp.bullets || [];
-                    return `
-                      <label class="subpoint-item ${checked ? "selected" : ""}">
-                        <input type="checkbox" class="subpoint-checkbox" data-sp-id="${sp.id}" ${checked ? "checked" : ""} />
-                        <div style="width:100%;">
-                          <div style="display:flex;justify-content:space-between;gap:0.5rem;align-items:center;flex-wrap:wrap;">
-                            <span class="subpoint-text">${escapeHtml(sp.label || sp.slide_title)}</span>
-                            <span class="muted" style="font-size:0.74rem;">${bullets.length} bullets${sp.default_selected ? " • Default" : ""}</span>
-                          </div>
-                          <div class="subpoint-detail"><strong>Slide:</strong> ${escapeHtml(sp.slide_title || "")}</div>
-                          ${
-                            bullets.length
-                              ? `<ul style="margin:0.3rem 0 0.25rem 1.1rem;padding:0;font-size:0.78rem;color:var(--muted);">
-                                  ${bullets.map((b) => `<li>${escapeHtml(b)}</li>`).join("")}
-                                 </ul>`
-                              : ""
-                          }
-                          ${
-                            sp.formula_or_note
-                              ? `<div class="subpoint-detail" style="color:var(--brand-primary);font-weight:600;margin-top:0.25rem;">${escapeHtml(sp.formula_or_note)}</div>`
-                              : ""
-                          }
-                        </div>
-                      </label>
-                    `;
-                  })
-                  .join("")}
-              </div>
-            </div>
-          `;
-        });
-
-        html += `</div>`;
-      });
-
-      els.syllabusTree.innerHTML =
-        html || `<p class="muted">No sub-points match "${escapeHtml(state.filterText)}".</p>`;
-
-      (course.units || []).forEach((unit) => {
-        const uBox = els.syllabusTree.querySelector(`.unit-checkbox[data-unit-id="${unit.id}"]`);
-        if (uBox) {
-          const allIds = (unit.topics || []).flatMap((t) => (t.subpoints || []).map((s) => s.id));
-          const sel = allIds.filter((id) => state.selectedIds.has(id)).length;
-          uBox.indeterminate = sel > 0 && sel < allIds.length;
-        }
-        (unit.topics || []).forEach((topic) => {
-          const tBox = els.syllabusTree.querySelector(`.topic-checkbox[data-topic-id="${topic.id}"]`);
-          if (tBox) {
-            const allIds = (topic.subpoints || []).map((s) => s.id);
-            const sel = allIds.filter((id) => state.selectedIds.has(id)).length;
-            tBox.indeterminate = sel > 0 && sel < allIds.length;
-          }
-        });
-      });
-
-      bindTreeEvents();
-      updateStats();
-      updatePreview();
-    }
-
-    function bindTreeEvents() {
-      const course = getCurrentCourse();
-      if (!course) return;
-
-      els.syllabusTree.querySelectorAll(".subpoint-checkbox").forEach((cb) => {
-        cb.addEventListener("change", (e) => {
-          const id = e.target.dataset.spId;
-          if (e.target.checked) state.selectedIds.add(id);
-          else state.selectedIds.delete(id);
-          renderSyllabusTree();
-        });
-      });
-
-      els.syllabusTree.querySelectorAll(".topic-checkbox").forEach((cb) => {
-        cb.addEventListener("change", (e) => {
-          const topicId = e.target.dataset.topicId;
-          for (const unit of course.units || []) {
-            const topic = (unit.topics || []).find((t) => t.id === topicId);
-            if (topic) {
-              (topic.subpoints || []).forEach((sp) => {
-                if (e.target.checked) state.selectedIds.add(sp.id);
-                else state.selectedIds.delete(sp.id);
-              });
-              break;
-            }
-          }
-          renderSyllabusTree();
-        });
-      });
-
-      els.syllabusTree.querySelectorAll(".unit-checkbox").forEach((cb) => {
-        cb.addEventListener("change", (e) => {
-          const unitId = e.target.dataset.unitId;
-          const unit = (course.units || []).find((u) => u.id === unitId);
-          if (unit) {
-            (unit.topics || []).forEach((topic) => {
-              (topic.subpoints || []).forEach((sp) => {
-                if (e.target.checked) state.selectedIds.add(sp.id);
-                else state.selectedIds.delete(sp.id);
-              });
-            });
-          }
-          renderSyllabusTree();
-        });
-      });
-    }
-
-    function updateStats() {
-      const course = getCurrentCourse();
-      const maxBullets = parseInt(els.maxPerSlide.value, 10) || 5;
-      let selectedUnits = 0;
-      let selectedTopics = 0;
-      let selectedSubpoints = 0;
-      let contentSlideCount = 0;
-
-      if (course) {
-        (course.units || []).forEach((unit) => {
-          let unitHasTopic = false;
-          (unit.topics || []).forEach((topic) => {
-            const chosen = (topic.subpoints || []).filter((sp) => state.selectedIds.has(sp.id));
-            if (chosen.length > 0) {
-              unitHasTopic = true;
-              selectedTopics += 1;
-              selectedSubpoints += chosen.length;
-              chosen.forEach((sp) => {
-                const bLen = (sp.bullets || []).length || 1;
-                contentSlideCount += Math.ceil(bLen / maxBullets);
-              });
-            }
-          });
-          if (unitHasTopic) selectedUnits += 1;
-        });
-      }
-
-      let estSlides = 1; // Title
-      if (selectedSubpoints > 0) {
-        if (els.optAgenda.checked) estSlides += Math.ceil(selectedSubpoints / 6);
-        if (els.optDividers.checked) estSlides += selectedUnits;
-        estSlides += contentSlideCount;
-        if (els.optSummary.checked) estSlides += 1;
-      }
-
-      els.statTopics.textContent = String(selectedTopics);
-      els.statSubpoints.textContent = String(selectedSubpoints);
-      els.statSlides.textContent = String(estSlides);
-      els.btnCompile.disabled = selectedSubpoints === 0;
-    }
-
-    function updatePreview() {
-      const course = getCurrentCourse();
-      els.previewTitle.textContent = els.lectureTitle.value.trim() || (course?.title || "Lecture Title");
-      els.previewCourse.textContent = course ? `${getCourseCode(course)} — ${course.title} (${course.semester || ""})` : "No Course";
-      els.previewInstructor.textContent = els.instructorName.value.trim() || "Instructor";
-      els.previewDate.textContent = els.lectureDate.value || "Academic Term";
-    }
-
-    function showStatus(msg, isError = false) {
-      els.compileStatus.textContent = msg;
-      els.compileStatus.className = `status-banner show ${isError ? "err" : "ok"}`;
-    }
 
     function escapeHtml(str) {
       return String(str || "")
@@ -567,135 +229,382 @@
         .replace(/"/g, "&quot;");
     }
 
-    async function loadSyllabus() {
+    function showToast(message, isError = false) {
+      clearTimeout(state.toastTimer);
+      els.toast.textContent = message;
+      els.toast.className = `toast show${isError ? " is-error" : ""}`;
+      state.toastTimer = setTimeout(() => {
+        els.toast.classList.remove("show");
+      }, 4500);
+    }
+
+    function getCourse() {
+      return (state.catalog?.courses || []).find((c) => c.id === state.courseId) || null;
+    }
+
+    function getUnit() {
+      const course = getCourse();
+      return (course?.units || []).find((u) => u.id === state.unitId) || null;
+    }
+
+    function getTopicMeta() {
+      const unit = getUnit();
+      return (unit?.topics || []).find((t) => t.id === state.topicId) || null;
+    }
+
+    function getCustomBullets() {
+      return els.customBullets.value
+        .split(/\r?\n/)
+        .map((line) => line.trim())
+        .filter(Boolean);
+    }
+
+    function applyInstHeader(inst) {
+      if (!inst) return;
+      els.navInstSubtitle.textContent = `${inst.name || "Institution"} — ${inst.department || ""}`;
+      els.previewInst.textContent = (inst.name || "Institution").toUpperCase();
+      const logoSrc = `/assets/college_logo.png?t=${Date.now()}`;
+      els.navLogo.src = logoSrc;
+      els.previewLogo.src = logoSrc;
+    }
+
+    function populateCourses() {
+      const courses = state.catalog?.courses || [];
+      els.courseSelect.innerHTML = "";
+      if (!courses.length) {
+        els.courseSelect.innerHTML = `<option value="">No courses found (add in Admin Bank)</option>`;
+        state.courseId = null;
+        populateUnits();
+        return;
+      }
+      courses.forEach((c) => {
+        const opt = document.createElement("option");
+        opt.value = c.id;
+        opt.textContent = `${c.course_code || c.code} — ${c.title}`;
+        els.courseSelect.appendChild(opt);
+      });
+      if (!courses.some((c) => c.id === state.courseId)) {
+        state.courseId = courses[0].id;
+      }
+      els.courseSelect.value = state.courseId;
+      populateUnits();
+    }
+
+    function populateUnits() {
+      const course = getCourse();
+      const units = course?.units || [];
+      els.unitSelect.innerHTML = "";
+      els.courseCodeBadge.textContent = course ? `${course.course_code || course.code} • ${course.semester || ""}` : "--";
+      if (!units.length) {
+        els.unitSelect.innerHTML = `<option value="">No units in course</option>`;
+        state.unitId = null;
+        populateTopics();
+        return;
+      }
+      units.forEach((u) => {
+        const opt = document.createElement("option");
+        opt.value = u.id;
+        opt.textContent = `Unit ${u.unit_number}: ${u.title}`;
+        els.unitSelect.appendChild(opt);
+      });
+      if (!units.some((u) => u.id === state.unitId)) {
+        state.unitId = units[0].id;
+      }
+      els.unitSelect.value = state.unitId;
+      populateTopics();
+    }
+
+    async function populateTopics() {
+      const unit = getUnit();
+      const topics = unit?.topics || [];
+      els.topicSelect.innerHTML = "";
+      if (!topics.length) {
+        els.topicSelect.innerHTML = `<option value="">No topics in unit</option>`;
+        state.topicId = null;
+        state.topicPayload = null;
+        state.selectedPointIds.clear();
+        renderSubpointCards();
+        return;
+      }
+      topics.forEach((t) => {
+        const opt = document.createElement("option");
+        opt.value = t.id;
+        opt.textContent = t.title;
+        els.topicSelect.appendChild(opt);
+      });
+      if (!topics.some((t) => t.id === state.topicId)) {
+        state.topicId = topics[0].id;
+      }
+      els.topicSelect.value = state.topicId;
+      await loadTopicSubpoints(state.topicId);
+    }
+
+    async function loadTopicSubpoints(topicId) {
+      if (!topicId) return;
+      try {
+        const res = await fetch(`/api/topics/${encodeURIComponent(topicId)}`);
+        if (!res.ok) throw new Error("Failed to fetch topic sub-points");
+        const data = await res.json();
+        state.topicPayload = data;
+        state.selectedPointIds.clear();
+        (data.subpoints || []).forEach((sp) => {
+          if (sp.default_selected) state.selectedPointIds.add(sp.id);
+        });
+        if (state.selectedPointIds.size === 0 && (data.subpoints || []).length > 0) {
+          state.selectedPointIds.add(data.subpoints[0].id);
+        }
+        renderSubpointCards();
+      } catch (err) {
+        els.subpointCards.innerHTML = `<p class="muted" style="color:var(--danger);">${escapeHtml(err.message)}</p>`;
+      }
+    }
+
+    function renderSubpointCards() {
+      const data = state.topicPayload;
+      if (!data) {
+        els.topicHeading.textContent = "2. Select Sub-point Slides";
+        els.topicObjective.textContent = "No topic available in this unit.";
+        els.subpointCards.innerHTML = `<p class="muted">Add a topic in Admin Bank to begin.</p>`;
+        updateSummary();
+        return;
+      }
+
+      els.topicHeading.textContent = data.title || "2. Select Sub-point Slides";
+      els.topicObjective.textContent = data.learning_objective || `Unit ${data.unit_number}: ${data.unit_title}`;
+
+      const query = state.filterText.trim().toLowerCase();
+      const visible = (data.subpoints || []).filter((sp) => {
+        if (!query) return true;
+        return (
+          (sp.label || "").toLowerCase().includes(query) ||
+          (sp.slide_title || "").toLowerCase().includes(query) ||
+          (sp.formula_or_note || "").toLowerCase().includes(query) ||
+          (sp.bullets || []).some((b) => b.toLowerCase().includes(query))
+        );
+      });
+
+      if (!visible.length) {
+        els.subpointCards.innerHTML = `<p class="muted">No sub-points match "${escapeHtml(state.filterText)}".</p>`;
+        updateSummary();
+        return;
+      }
+
+      els.subpointCards.innerHTML = visible
+        .map((sp) => {
+          const checked = state.selectedPointIds.has(sp.id);
+          const bullets = sp.bullets || [];
+          return `
+            <div class="subpoint-item ${checked ? "selected" : ""}" data-sp-id="${sp.id}" role="checkbox" aria-checked="${checked}" tabindex="0">
+              <input type="checkbox" class="sp-checkbox" data-sp-id="${sp.id}" ${checked ? "checked" : ""} aria-label="${escapeHtml(sp.label)}" />
+              <div style="width:100%;">
+                <div style="display:flex;justify-content:space-between;align-items:center;gap:0.5rem;flex-wrap:wrap;">
+                  <span class="subpoint-text">${escapeHtml(sp.label)}</span>
+                  <span class="bullet-count-pill">${bullets.length} bullet${bullets.length === 1 ? "" : "s"}</span>
+                </div>
+                <div class="subpoint-detail"><strong>Slide Title:</strong> ${escapeHtml(sp.slide_title || sp.label)}</div>
+                ${
+                  bullets.length
+                    ? `<div class="subpoint-detail" style="margin-top:0.25rem;">${escapeHtml(bullets[0])}${bullets.length > 1 ? ` (+${bullets.length - 1} more)` : ""}</div>`
+                    : ""
+                }
+                ${
+                  sp.formula_or_note
+                    ? `<div class="subpoint-detail" style="color:#065F46;font-weight:600;margin-top:0.25rem;">${escapeHtml(sp.formula_or_note)}</div>`
+                    : ""
+                }
+              </div>
+            </div>
+          `;
+        })
+        .join("");
+
+      els.subpointCards.querySelectorAll(".subpoint-item").forEach((card) => {
+        const spId = card.dataset.spId;
+        const toggle = () => {
+          if (state.selectedPointIds.has(spId)) state.selectedPointIds.delete(spId);
+          else state.selectedPointIds.add(spId);
+          renderSubpointCards();
+        };
+        card.addEventListener("click", (e) => {
+          if (e.target.classList.contains("sp-checkbox")) return;
+          toggle();
+        });
+        card.addEventListener("keydown", (e) => {
+          if (e.key === " " || e.key === "Enter") {
+            e.preventDefault();
+            toggle();
+          }
+        });
+        const cb = card.querySelector(".sp-checkbox");
+        cb.addEventListener("change", () => {
+          if (cb.checked) state.selectedPointIds.add(spId);
+          else state.selectedPointIds.delete(spId);
+          renderSubpointCards();
+        });
+      });
+
+      updateSummary();
+    }
+
+    function buildSlideOrder() {
+      const data = state.topicPayload;
+      const customBullets = getCustomBullets();
+      const chosen = (data?.subpoints || []).filter((sp) => state.selectedPointIds.has(sp.id));
+      const slides = [];
+
+      slides.push({ label: `Title: ${els.customDeckTitle.value.trim() || data?.title || "Lecture"}`, isContent: false });
+
+      if (chosen.length > 0) {
+        if (state.preset === "full_lecture") {
+          slides.push({ label: "Lecture Agenda & Roadmap", isContent: false });
+          slides.push({ label: `Unit ${data.unit_number}: ${data.unit_title}`, isContent: false });
+        }
+
+        const maxBullets = state.preset === "lab_briefing" ? 4 : 5;
+        chosen.forEach((sp) => {
+          const pages = Math.max(1, Math.ceil(((sp.bullets || []).length || 1) / maxBullets));
+          for (let p = 0; p < pages; p += 1) {
+            const suffix = pages > 1 ? ` (cont. ${p + 1}/${pages})` : "";
+            slides.push({ label: `${sp.slide_title || sp.label}${suffix}`, isContent: true });
+          }
+        });
+
+        if (customBullets.length > 0) {
+          slides.push({ label: `Custom Slide (${customBullets.length} bullets)`, isContent: true });
+        }
+
+        if (state.preset === "full_lecture" || state.preset === "revision") {
+          slides.push({ label: "Key Takeaways & Q&A", isContent: false });
+        }
+      }
+
+      return { slides, chosenCount: chosen.length, customCount: customBullets.length };
+    }
+
+    function updateSummary() {
+      const data = state.topicPayload;
+      const faculty = els.facultyName.value.trim() || "Faculty Member";
+      const { slides, chosenCount, customCount } = buildSlideOrder();
+
+      els.selectedSlidesBadge.textContent = String(chosenCount + (customCount > 0 ? 1 : 0));
+      els.customSlideIndicator.textContent = customCount > 0 ? `${customCount} bullet(s) ready` : "Optional";
+
+      els.previewTitle.textContent = els.customDeckTitle.value.trim() || data?.title || "Topic Title";
+      els.previewCourse.textContent = data ? `${data.course_code} — ${data.course_title}` : "COURSE";
+      els.previewFaculty.textContent = faculty;
+      els.previewPreset.textContent = PRESET_LABELS[state.preset] || "Full Lecture";
+      els.lockedFooterPreview.textContent = data
+        ? `${data.department} | ${data.course_code} | ${data.title} | ${faculty}`
+        : `Department | Course Code | Topic | ${faculty}`;
+
+      els.totalSlidesLabel.textContent = `${slides.length} slide${slides.length === 1 ? "" : "s"}`;
+      els.slideOrderList.innerHTML = slides
+        .map(
+          (s, idx) => `
+          <li class="slide-order-item ${s.isContent ? "is-content" : ""}">
+            <span class="slide-order-num">${idx + 1}</span>
+            <span>${escapeHtml(s.label)}</span>
+          </li>
+        `
+        )
+        .join("");
+
+      els.btnGenerate.disabled = chosenCount === 0;
+    }
+
+    async function loadCatalog() {
       try {
         const res = await fetch("/api/catalog");
-        if (!res.ok) throw new Error("Failed to load syllabus catalog");
-        state.bank = await res.json();
-        applyBranding(state.bank.institution);
-        populateCourseSelect();
-        selectDefaultSubpoints(getCurrentCourse());
-        renderSyllabusTree();
+        if (!res.ok) throw new Error("Failed to load /api/catalog");
+        state.catalog = await res.json();
+        applyInstHeader(state.catalog.institution);
+        populateCourses();
       } catch (err) {
-        els.syllabusTree.innerHTML = `<p class="muted" style="color:var(--danger);">Error loading syllabus: ${escapeHtml(err.message)}</p>`;
+        els.subpointCards.innerHTML = `<p class="muted" style="color:var(--danger);">${escapeHtml(err.message)}</p>`;
       }
     }
 
     els.courseSelect.addEventListener("change", () => {
-      state.selectedCourseId = els.courseSelect.value;
-      selectDefaultSubpoints(getCurrentCourse());
-      renderSyllabusTree();
+      state.courseId = els.courseSelect.value;
+      state.unitId = null;
+      state.topicId = null;
+      populateUnits();
+    });
+
+    els.unitSelect.addEventListener("change", () => {
+      state.unitId = els.unitSelect.value;
+      state.topicId = null;
+      populateTopics();
+    });
+
+    els.topicSelect.addEventListener("change", async () => {
+      state.topicId = els.topicSelect.value;
+      await loadTopicSubpoints(state.topicId);
     });
 
     els.filterInput.addEventListener("input", () => {
       state.filterText = els.filterInput.value;
-      renderSyllabusTree();
+      renderSubpointCards();
     });
 
-    els.btnDefaults.addEventListener("click", () => {
-      selectDefaultSubpoints(getCurrentCourse());
-      renderSyllabusTree();
+    els.presetPills.querySelectorAll(".preset-pill").forEach((pill) => {
+      pill.addEventListener("click", () => {
+        els.presetPills.querySelectorAll(".preset-pill").forEach((p) => p.classList.remove("active"));
+        pill.classList.add("active");
+        state.preset = pill.dataset.preset;
+        updateSummary();
+      });
     });
 
     els.btnSelectAll.addEventListener("click", () => {
-      const course = getCurrentCourse();
-      if (!course) return;
-      (course.units || []).forEach((u) =>
-        (u.topics || []).forEach((t) =>
-          (t.subpoints || []).forEach((sp) => state.selectedIds.add(sp.id))
-        )
-      );
-      renderSyllabusTree();
+      (state.topicPayload?.subpoints || []).forEach((sp) => state.selectedPointIds.add(sp.id));
+      renderSubpointCards();
     });
 
     els.btnClearAll.addEventListener("click", () => {
-      state.selectedIds.clear();
-      renderSyllabusTree();
+      state.selectedPointIds.clear();
+      renderSubpointCards();
     });
 
-    [els.lectureTitle, els.instructorName, els.lectureDate].forEach((el) =>
-      el.addEventListener("input", updatePreview)
-    );
-    [els.maxPerSlide, els.optAgenda, els.optDividers, els.optSummary].forEach((el) =>
-      el.addEventListener("change", updateStats)
-    );
+    [els.facultyName, els.customDeckTitle, els.customBullets, els.customNotes].forEach((input) => {
+      input.addEventListener("input", updateSummary);
+    });
 
-    els.compileForm.addEventListener("submit", async (e) => {
-      e.preventDefault();
-      const course = getCurrentCourse();
-      if (!course || state.selectedIds.size === 0) {
-        showStatus("Select at least one syllabus sub-point before compiling.", true);
+    els.btnGenerate.addEventListener("click", async () => {
+      if (!state.topicId || state.selectedPointIds.size === 0) {
+        showToast("Please select at least one sub-point slide.", true);
         return;
       }
 
-      els.btnCompile.disabled = true;
-      els.btnCompile.classList.add("is-loading");
-      els.btnCompile.textContent = "Compiling Brand-Locked Deck...";
-      els.compileStatus.className = "status-banner";
+      els.btnGenerate.disabled = true;
+      els.btnGenerate.classList.add("is-loading");
+      els.btnGenerate.textContent = "Generating Branded PPTX...";
 
       try {
-        const selectedTopicIds = new Set();
-        (course.units || []).forEach((u) =>
-          (u.topics || []).forEach((t) => {
-            if ((t.subpoints || []).some((sp) => state.selectedIds.has(sp.id))) {
-              selectedTopicIds.add(t.id);
-            }
-          })
-        );
-
-        const customBulletsList = els.customBullets.value
-          .split(/\r?\n/)
-          .map((line) => line.trim())
-          .filter(Boolean);
-
-        let res;
-        if (selectedTopicIds.size === 1) {
-          const [onlyTopicId] = Array.from(selectedTopicIds);
-          res = await fetch("/api/generate-deck", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({
-              topic_id: onlyTopicId,
-              faculty_name: els.instructorName.value.trim() || "Faculty Member",
-              selected_point_ids: Array.from(state.selectedIds),
-              custom_title: els.lectureTitle.value.trim(),
-              custom_bullets: customBulletsList,
-              deck_preset: els.deckPreset.value || "standard",
-              lecture_date: els.lectureDate.value,
-              custom_notes: els.customNotes.value.trim(),
-            }),
-          });
-        } else {
-          const payload = {
-            course_id: course.id,
-            selected_subpoint_ids: Array.from(state.selectedIds),
-            lecture_title: els.lectureTitle.value.trim(),
-            instructor_name: els.instructorName.value.trim() || "Faculty Member",
-            lecture_date: els.lectureDate.value,
-            include_agenda: els.optAgenda.checked,
-            include_unit_dividers: els.optDividers.checked,
-            include_summary: els.optSummary.checked,
-            include_details: els.optDetails.checked,
-            max_bullets_per_slide: parseInt(els.maxPerSlide.value, 10) || 5,
-            custom_bullets: customBulletsList,
+        const res = await fetch("/api/generate-deck", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            topic_id: state.topicId,
+            faculty_name: els.facultyName.value.trim() || "Faculty Member",
+            selected_point_ids: Array.from(state.selectedPointIds),
+            custom_title: els.customDeckTitle.value.trim(),
+            custom_bullets: getCustomBullets(),
+            deck_preset: state.preset,
+            lecture_date: new Date().toISOString().slice(0, 10),
             custom_notes: els.customNotes.value.trim(),
-          };
-          res = await fetch("/api/compile", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify(payload),
-          });
-        }
+          }),
+        });
 
         if (!res.ok) {
-          const errBody = await res.json().catch(() => ({}));
-          throw new Error(errBody.detail || `Server returned ${res.status}`);
+          const err = await res.json().catch(() => ({}));
+          throw new Error(err.detail || `Server error (${res.status})`);
         }
 
         const blob = await res.blob();
         const disposition = res.headers.get("Content-Disposition") || "";
         const match = disposition.match(/filename="?([^"]+)"?/i);
-        const filename = match ? match[1] : `${getCourseCode(course)}_Lecture.pptx`;
+        const filename = match ? match[1] : "SlideVault_Deck.pptx";
 
         const url = URL.createObjectURL(blob);
         const a = document.createElement("a");
@@ -706,18 +615,17 @@
         a.remove();
         URL.revokeObjectURL(url);
 
-        showStatus(`Compiled and downloaded "${filename}" (${state.selectedIds.size} sub-point slides).`);
+        showToast(`Downloaded "${filename}" (${state.selectedPointIds.size} sub-points compiled).`);
       } catch (err) {
-        showStatus(`Compilation failed: ${err.message}`, true);
+        showToast(`Generation failed: ${err.message}`, true);
       } finally {
-        els.btnCompile.classList.remove("is-loading");
-        els.btnCompile.disabled = state.selectedIds.size === 0;
-        els.btnCompile.textContent = "Compile & Download .pptx";
+        els.btnGenerate.classList.remove("is-loading");
+        els.btnGenerate.disabled = state.selectedPointIds.size === 0;
+        els.btnGenerate.textContent = "Generate Branded PPTX";
       }
     });
 
-    setDefaultDate();
-    loadSyllabus();
+    loadCatalog();
   </script>
 </body>
 </html>

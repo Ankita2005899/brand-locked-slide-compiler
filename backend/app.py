@@ -159,7 +159,17 @@ class GenerateDeckRequest(BaseModel):
     selected_point_ids: list[str] = Field(..., min_length=1)
     custom_title: str = Field("", max_length=200)
     custom_bullets: list[str] = Field(default_factory=list)
-    deck_preset: Literal["standard", "compact", "detailed", "full", "quick", "lecture"] = "standard"
+    deck_preset: Literal[
+        "full_lecture",
+        "revision",
+        "lab_briefing",
+        "standard",
+        "compact",
+        "detailed",
+        "full",
+        "quick",
+        "lecture",
+    ] = "full_lecture"
     lecture_date: str = Field("", max_length=60)
     custom_notes: str = Field("", max_length=800)
 
@@ -330,18 +340,24 @@ def generate_deck(payload: GenerateDeckRequest, background_tasks: BackgroundTask
         generate_college_logo(LOGO_PATH)
 
     preset = payload.deck_preset.lower()
-    if preset in ("compact", "quick"):
+    if preset in ("lab_briefing", "compact", "quick"):
         include_agenda = False
         include_unit_dividers = False
         include_summary = False
         include_details = True
+        max_bullets = 4 if preset == "lab_briefing" else 5
+    elif preset == "revision":
+        include_agenda = False
+        include_unit_dividers = False
+        include_summary = True
+        include_details = True
         max_bullets = 5
-    elif preset in ("detailed", "lecture"):
+    elif preset in ("full_lecture", "detailed", "lecture"):
         include_agenda = True
         include_unit_dividers = True
         include_summary = True
         include_details = True
-        max_bullets = 4
+        max_bullets = 5 if preset == "full_lecture" else 4
     else:  # standard / full
         include_agenda = True
         include_unit_dividers = False
