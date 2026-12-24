@@ -1104,67 +1104,38 @@ def compile_lecture_pptx(
     )
 
     # ------------------------------------------------------------------
-    # 1. Bright Complete Day-Intro Cover Slide (Logo + Date + Prof + Chapter + Topics + Subtopics)
+    # 1. Centered Bright Editorial Cover Slide (Matches Uploaded Reference Layout)
     # ------------------------------------------------------------------
     title_slide = prs.slides.add_slide(blank_layout)
     today_display = (lecture_date or "").strip() or datetime.now().strftime("%d %B %Y")
 
-    _add_content_chrome(
-        title_slide,
-        logo_path,
-        inst_name,
-        department,
-        accent_color=t_primary,
-        theme=theme,
-    )
-
+    cover_bg = theme["cover_bg_solid"]
     cover_title_fg = theme["cover_title_fg"]
     cover_body_fg = theme["cover_body_fg"]
     cover_sub_fg = theme["cover_sub_fg"]
     cover_meta_accent = theme["cover_meta_accent"]
     pill_bg = theme.get("pill_bg", t_tint)
 
-    # Mode & Current Date pill positioned cleanly left of the top-right corner logo
-    mode_pill_text = f"{preset_badges[preset]}  •  {course_code}"
-    mp_w = min(3.75, max(2.20, len(mode_pill_text) * 0.10 + 0.45))
-    _add_rect(
-        title_slide,
-        11.10 - mp_w,
-        0.24,
-        mp_w,
-        0.34,
-        pill_bg,
-        line_color=theme["cover_card_border"],
-        line_pt=0.85,
-        rounded=True,
-    )
-    _add_textbox(
-        title_slide,
-        11.10 - mp_w + 0.08,
-        0.25,
-        mp_w - 0.16,
-        0.32,
-        mode_pill_text,
-        font_size=10,
-        bold=True,
-        color=cover_title_fg,
-        align=PP_ALIGN.CENTER,
-        valign=MSO_ANCHOR.MIDDLE,
-    )
-    _add_textbox(
-        title_slide,
-        7.30,
-        0.62,
-        3.80,
-        0.26,
-        f"Date: {today_display}",
-        font_size=11,
-        bold=True,
-        color=cover_meta_accent,
-        align=PP_ALIGN.RIGHT,
-    )
+    _set_slide_bg(title_slide, cover_bg)
+    _add_rect(title_slide, 0, 0, SLIDE_WIDTH_IN, SLIDE_HEIGHT_IN, cover_bg)
+    # Top & bottom horizontal mode-colored accent bands (no heavy sidebars on cover)
+    _add_rect(title_slide, 0, 0, SLIDE_WIDTH_IN, 0.14, t_primary)
+    _add_rect(title_slide, 0, SLIDE_HEIGHT_IN - 0.14, SLIDE_WIDTH_IN, 0.14, t_primary)
 
-    # Chapter Eyebrow + Topic Title + Professor & Current Date row
+    # Centered seamless background-removed logo at top
+    if logo_path and logo_path.exists():
+        _place_logo_seamless(
+            title_slide,
+            logo_path,
+            (SLIDE_WIDTH_IN - 2.80) / 2,
+            0.24,
+            2.80,
+            1.18,
+        )
+        pill_top = 1.56
+    else:
+        pill_top = 0.72
+
     chapter_name = (course_title or "").strip() or (
         selected_units[0].get("title", "Lecture Chapter") if selected_units else "Lecture Chapter"
     )
@@ -1184,180 +1155,157 @@ def compile_lecture_pptx(
     if len(subtopic_titles) == 1 and deck_title.lower() == chapter_name.lower():
         hero_title = subtopic_titles[0]
 
+    # Centered Chapter / Department / Mode Pill Badge
+    pill_text = f"{course_code}  •  {department.upper()}  •  {preset_badges[preset]}"
+    pill_w = min(8.80, max(4.20, len(pill_text) * 0.095 + 0.65))
+    _add_rect(
+        title_slide,
+        (SLIDE_WIDTH_IN - pill_w) / 2,
+        pill_top,
+        pill_w,
+        0.36,
+        pill_bg,
+        line_color=t_primary,
+        line_pt=0.9,
+        rounded=True,
+    )
     _add_textbox(
         title_slide,
-        0.65,
-        1.02,
-        CONTENT_WIDTH - 0.10,
-        0.30,
-        f"CHAPTER: {chapter_name.upper()}",
-        font_size=11,
+        (SLIDE_WIDTH_IN - pill_w) / 2 + 0.10,
+        pill_top + 0.01,
+        pill_w - 0.20,
+        0.34,
+        pill_text,
+        font_size=10,
         bold=True,
-        color=cover_meta_accent,
-        font_name=FONT_HEADING,
+        color=cover_title_fg,
+        align=PP_ALIGN.CENTER,
+        valign=MSO_ANCHOR.MIDDLE,
     )
 
-    hero_pt = 30 if len(hero_title) <= 58 else 25
+    # Centered Giant Hero Topic Title
+    hero_top = pill_top + 0.50
+    hero_pt = 36 if len(hero_title) <= 44 else (30 if len(hero_title) <= 68 else 25)
     _add_textbox(
         title_slide,
-        0.65,
-        1.32,
-        CONTENT_WIDTH - 0.10,
-        0.96,
+        0.95,
+        hero_top,
+        SLIDE_WIDTH_IN - 1.90,
+        0.86,
         hero_title,
         font_size=hero_pt,
         bold=True,
-        color=cover_title_fg,
+        color=t_primary,
         font_name=FONT_HEADING,
+        align=PP_ALIGN.CENTER,
         valign=MSO_ANCHOR.MIDDLE,
     )
 
+    # Centered Chapter + Topics Summary Subtitle
+    topic_count = len(subtopic_titles)
+    subtitle_str = (
+        f"Chapter: {chapter_name}  •  {topic_count} Focused Concept{'s' if topic_count != 1 else ''}"
+    )
+    sub_top = hero_top + 0.90
     _add_textbox(
         title_slide,
-        0.65,
-        2.34,
-        CONTENT_WIDTH - 0.10,
-        0.36,
-        f"Professor: {faculty_name}    |    Date: {today_display}    |    {department}",
-        font_size=14,
+        1.10,
+        sub_top,
+        SLIDE_WIDTH_IN - 2.20,
+        0.38,
+        subtitle_str,
+        font_size=15,
         bold=True,
-        color=cover_sub_fg,
+        color=cover_title_fg,
+        align=PP_ALIGN.CENTER,
         valign=MSO_ANCHOR.MIDDLE,
     )
-    _add_rect(title_slide, 0.65, 2.78, CONTENT_WIDTH - 0.10, 0.018, RULE_SUBTLE)
 
-    # Complete Today's Intro Cards: Left = Chapter & Topics Covered | Right = Subtopics Learned Today
-    card_top = 2.98
-    card_h = 3.36 if include_slide_jumps else 3.84
-    left_card_w = 5.78
-    right_card_x = 6.72
-    right_card_w = SLIDE_WIDTH_IN - MARGIN_X - right_card_x
+    # Short centered accent divider rule (matching reference visual)
+    bar_top = sub_top + 0.48
+    _add_rect(title_slide, (SLIDE_WIDTH_IN - 4.20) / 2, bar_top, 4.20, 0.055, t_primary)
 
-    # Left Card: Chapter & Topics Covered Today
+    # Single Centered Presenter & Session Details Card
+    card_top = bar_top + 0.24
+    card_w = 8.40
+    card_left = (SLIDE_WIDTH_IN - card_w) / 2
+    card_h = 2.42 if include_slide_jumps else 2.74
+
     _add_rect(
         title_slide,
-        0.65,
+        card_left,
         card_top,
-        left_card_w,
+        card_w,
         card_h,
         theme["cover_card_bg"],
-        line_color=theme["cover_card_border"],
+        line_color=t_primary,
         line_pt=1.0,
         rounded=True,
     )
-    _add_rect(title_slide, 0.65, card_top, 0.09, card_h, t_primary)
     _add_textbox(
         title_slide,
-        0.90,
+        card_left + 0.30,
         card_top + 0.16,
-        left_card_w - 0.40,
-        0.32,
-        f"●  {theme['cover_card_heading']}",
-        font_size=12,
+        card_w - 0.60,
+        0.28,
+        f"PRESENTED BY  •  {inst_name.upper()}",
+        font_size=10,
         bold=True,
         color=cover_meta_accent,
         font_name=FONT_HEADING,
+        align=PP_ALIGN.CENTER,
     )
     _add_textbox(
         title_slide,
-        0.90,
-        card_top + 0.52,
-        left_card_w - 0.40,
-        0.34,
-        f"Chapter: {chapter_name}",
-        font_size=13,
+        card_left + 0.30,
+        card_top + 0.48,
+        card_w - 0.60,
+        0.48,
+        faculty_name,
+        font_size=22,
         bold=True,
         color=cover_title_fg,
+        font_name=FONT_HEADING,
+        align=PP_ALIGN.CENTER,
+        valign=MSO_ANCHOR.MIDDLE,
     )
-
-    topic_display_list = unique_topics[:6] if unique_topics else [hero_title]
-    t_box = title_slide.shapes.add_textbox(Inches(0.90), Inches(card_top + 0.94), Inches(left_card_w - 0.40), Inches(card_h - 1.12))
-    ttf = t_box.text_frame
-    ttf.word_wrap = True
-    for t_idx, t_txt in enumerate(topic_display_list):
-        p = ttf.paragraphs[0] if t_idx == 0 else ttf.add_paragraph()
-        p.space_after = Pt(8)
-        r = p.add_run()
-        clipped_t, _ = _truncate_bullet(t_txt, 68)
-        r.text = f"{t_idx + 1}.  {clipped_t}"
-        r.font.name = FONT_BODY
-        r.font.size = Pt(14 if len(topic_display_list) <= 4 else 13)
-        r.font.color.rgb = cover_body_fg
-
-    if len(unique_topics) > 6:
-        _add_textbox(
-            title_slide,
-            0.90,
-            card_top + card_h - 0.34,
-            left_card_w - 0.40,
-            0.24,
-            f"+ {len(unique_topics) - 6} additional topic(s)",
-            font_size=10,
-            italic=True,
-            color=cover_sub_fg,
-        )
-
-    # Right Card: Subtopics We Are Learning Today
-    _add_rect(
-        title_slide,
-        right_card_x,
-        card_top,
-        right_card_w,
-        card_h,
-        CARD_WHITE if preset != "revision" else theme["cover_card_bg"],
-        line_color=theme["cover_card_border"],
-        line_pt=1.0,
-        rounded=True,
-    )
-    _add_rect(title_slide, right_card_x, card_top, 0.09, card_h, t_primary)
     _add_textbox(
         title_slide,
-        right_card_x + 0.25,
-        card_top + 0.16,
-        right_card_w - 0.40,
-        0.32,
-        "●  SUBTOPICS WE ARE LEARNING TODAY",
+        card_left + 0.30,
+        card_top + 1.00,
+        card_w - 0.60,
+        0.34,
+        f"{department}   |   Date: {today_display}",
         font_size=12,
         bold=True,
-        color=cover_meta_accent,
-        font_name=FONT_HEADING,
+        color=t_primary,
+        align=PP_ALIGN.CENTER,
+        valign=MSO_ANCHOR.MIDDLE,
     )
 
-    learn_items = subtopic_titles[:7] if subtopic_titles else [hero_title]
-    learn_box = title_slide.shapes.add_textbox(
-        Inches(right_card_x + 0.25),
-        Inches(card_top + 0.56),
-        Inches(right_card_w - 0.40),
-        Inches(card_h - 0.88),
+    learn_preview = subtopic_titles[:5] if subtopic_titles else (unique_topics[:5] or [hero_title])
+    preview_line = "  •  ".join(
+        (_truncate_bullet(item, 48)[0]) for item in learn_preview
     )
-    ltf = learn_box.text_frame
-    ltf.word_wrap = True
-    for l_idx, l_text in enumerate(learn_items):
-        p = ltf.paragraphs[0] if l_idx == 0 else ltf.add_paragraph()
-        p.space_after = Pt(7)
-        r = p.add_run()
-        clipped_l, _ = _truncate_bullet(l_text, 66)
-        r.text = f"▸  {clipped_l}"
-        r.font.name = FONT_BODY
-        r.font.size = Pt(14 if len(learn_items) <= 4 else 12)
-        r.font.color.rgb = cover_body_fg
+    if len(subtopic_titles) > 5:
+        preview_line += f"  (+{len(subtopic_titles) - 5} more)"
 
-    if len(subtopic_titles) > 7:
-        _add_textbox(
-            title_slide,
-            right_card_x + 0.25,
-            card_top + card_h - 0.34,
-            right_card_w - 0.40,
-            0.24,
-            f"+ {len(subtopic_titles) - 7} more subtopic(s) included",
-            font_size=10,
-            italic=True,
-            color=cover_sub_fg,
-        )
+    _add_textbox(
+        title_slide,
+        card_left + 0.40,
+        card_top + 1.42,
+        card_w - 0.80,
+        card_h - 1.54,
+        f"Topics & Subtopics Today: {preview_line}",
+        font_size=11,
+        color=cover_sub_fg,
+        align=PP_ALIGN.CENTER,
+        valign=MSO_ANCHOR.TOP,
+    )
 
     _set_speaker_notes(
         title_slide,
-        f"Lecture Intro ({preset_badges[preset]})\n"
+        f"Cover Intro ({preset_badges[preset]})\n"
         f"Chapter: {chapter_name}\n"
         f"Topic: {hero_title}\n"
         f"Professor: {faculty_name}\n"
@@ -1365,7 +1313,7 @@ def compile_lecture_pptx(
         f"Subtopics: {', '.join(subtopic_titles)}",
     )
 
-    footer_slides: list[tuple[Any, str, bool]] = [(title_slide, chapter_name, False)]
+    footer_slides: list[tuple[Any, str, bool]] = []
 
     # ------------------------------------------------------------------
     # 2. Agenda Slide (full_lecture only — clean edge-to-edge rows)
@@ -1799,18 +1747,19 @@ def compile_lecture_pptx(
         first_content_s = prs.slides[1] if total_slides > 1 else cover_s
         last_s = prs.slides[-1]
 
-        # Cover Slide: 3 compact jump action buttons neatly below the two intro cards
+        # Cover Slide: 3 centered bottom jump buttons (matches uploaded reference layout when enabled)
+        btn_y = card_top + card_h + 0.20
         _add_jump_button(
-            cover_s, 6.45, 6.48, 2.02, 0.38, "Topics & Concepts ->", first_content_s,
-            CARD_WHITE, t_dark, border_color=t_primary, font_size=10,
+            cover_s, 2.86, btn_y, 2.35, 0.44, "Topics & Concepts  ->", first_content_s,
+            CARD_WHITE, t_dark, border_color=t_primary, font_size=11,
         )
         _add_jump_button(
-            cover_s, 8.58, 6.48, 1.98, 0.38, "Key Takeaways ->", last_s,
-            CARD_WHITE, t_dark, border_color=t_primary, font_size=10,
+            cover_s, 5.42, btn_y, 2.35, 0.44, "Key Takeaways  ->", last_s,
+            CARD_WHITE, t_dark, border_color=t_primary, font_size=11,
         )
         _add_jump_button(
-            cover_s, 10.67, 6.48, 2.06, 0.38, "Start Lecture ->", first_content_s,
-            t_primary, CARD_WHITE, border_color=t_primary, font_size=10,
+            cover_s, 7.98, btn_y, 2.49, 0.44, "Start Lecture  ->", first_content_s,
+            t_primary, CARD_WHITE, border_color=t_primary, font_size=11,
         )
 
         # Content & Closing Slides: compact navigation jump bar in the clear right header-pill row (y=1.61")
