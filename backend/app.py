@@ -14,7 +14,7 @@ from pathlib import Path
 from typing import Any, Literal
 
 from fastapi import BackgroundTasks, FastAPI, HTTPException, Request
-from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
+from fastapi.responses import FileResponse, JSONResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from PIL import Image, UnidentifiedImageError
 from pydantic import BaseModel, Field
@@ -29,12 +29,14 @@ from backend.doc_importer import (
     load_cached_document,
     save_doc_to_bank_store,
 )
+from backend.point_map import render_point_map_png
 from backend.pptx_compiler import compile_lecture_pptx, compile_topic_pptx
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 DATA_PATH = BASE_DIR / "data" / "syllabus_bank.json"
 ASSETS_DIR = BASE_DIR / "assets"
 LOGO_PATH = ASSETS_DIR / "college_logo.png"
+POINT_MAP_PATH = ASSETS_DIR / "point_map_preview.png"
 FRONTEND_DIR = BASE_DIR / "frontend"
 
 MAX_LOGO_BYTES = 2 * 1024 * 1024  # 2 MB
@@ -399,6 +401,44 @@ def get_topic_subpoints(topic_id: str) -> dict[str, Any]:
         "learning_objective": topic.get("learning_objective", ""),
         "subpoints": topic.get("subpoints", []),
     }
+
+
+class PointMapSubpointIn(BaseModel):
+    label: str = Field(..., max_length=180)
+    slide_title: str = Field("", max_length=220)
+    bullets_count: int = 0
+    selected: bool = True
+
+
+class PointMapRequest(BaseModel):
+    title: str = Field("No Point Selected", max_length=220)
+    subpoints: list[PointMapSubpointIn] = Field(default_factory=list)
+
+
+@app.post("/api/point-map-image")
+def generate_point_map_image(payload: PointMapRequest) -> Response:
+    """Generate and store a live PNG diagram showing a point and all its directly linked sub-points."""
+    png_bytes = render_point_map_png(
+        main_title=payload.title,
+        subpoints=[sp.model_dump() for sp in payload.subpoints],
+        save_path=POINT_MAP_PATH,
+    )
+    return Response(
+        content=png_bytes,
+        media_type="image/png",
+        headers={"Cache-Control": "no-store, max-age=0"},
+    )
+
+
+@app.get("/assets/point_map_preview.png")
+def serve_point_map_preview() -> FileResponse:
+    if not POINT_MAP_PATH.exists():
+        render_point_map_png("No Point Selected", [], save_path=POINT_MAP_PATH)
+    return FileResponse(
+        POINT_MAP_PATH,
+        media_type="image/png",
+        headers={"Cache-Control": "no-store, max-age=0"},
+    )
 
 
 def _extract_uploaded_doc_with_fields(content_type: str, body: bytes) -> tuple[str, bytes, dict[str, str]]:
