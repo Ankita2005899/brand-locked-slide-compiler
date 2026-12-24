@@ -1,17 +1,15 @@
-"""Brand-Locked PowerPoint (.pptx) Lecture Compiler.
+"""Brand-Locked PowerPoint (.pptx) Lecture Compiler — Full-Bleed Executive Layout.
 
-Modern, brand-locked 16:9 widescreen visual system:
-- Canvas & Palette: soft slate-tinted canvas (#F8FAFC), deep navy headings (#0F294A),
-  royal blue primary accent (#1D4ED8), and muted mint/emerald highlights (#ECFDF5 / #059669)
-- Cover Slide: seamless transparent logo placement (zero boxy white border), subtle left & top
-  accent bands, clear typographic hierarchy (Course/Sem pill, Title, Subtitle, Faculty & Date)
-- Content Slides: rounded white cards over #F8FAFC canvas or structured 2-column layout
-  (left: generously spaced bullets; right: bounded aspect-ratio-safe image card with caption)
-- Header & Footer Lock: slim header + low-contrast 11pt footer bar
-  (Department | Course | Topic | Faculty | Slide X of Y) with thin divider rules
-- Typography & Overflow Guard: 28-32pt titles, 15-17pt body, 11pt footer, and automatic
-  continuation slide splitting + bullet capping to prevent overflow or overlap
+Edge-to-edge 16:9 widescreen composition eliminating floating white boxes and heavy borders:
+- Cover Slide: full-bleed deep-navy gradient (#0B1F3A -> #1E3A8A), integrated borderless logo,
+  emerald/blue edge accent bands, and clean typographic hierarchy
+- Content Slides: full-bleed #F8FAFC canvas with hairline row separators or full-height edge-to-edge
+  2-column split (left: generously padded bullets; right: full-height #F1F5F9 media panel with
+  aspect-ratio-safe image fit & caption), plus full-width #ECFDF5 mint formula/callout strip
+- Slim Institutional Header & Footer Lock: 0.70" navy header + 11pt footer (Department | Course |
+  Topic | Faculty | Slide X of Y) without shrinking the main slide canvas
 - Distinct deck_preset pipelines: full_lecture, revision, lab_briefing
+- Automatic overflow guard via continuation slide splitting & bullet capping + speaker notes
 """
 
 from __future__ import annotations
@@ -33,42 +31,51 @@ SLIDE_HEIGHT_IN = 7.5
 SLIDE_WIDTH = Inches(SLIDE_WIDTH_IN)
 SLIDE_HEIGHT = Inches(SLIDE_HEIGHT_IN)
 
-MARGIN_X = 0.65
-CONTENT_WIDTH = SLIDE_WIDTH_IN - 2 * MARGIN_X  # 12.033 inches
+MARGIN_X = 0.60
+CONTENT_WIDTH = SLIDE_WIDTH_IN - 2 * MARGIN_X  # 12.133 inches
+HEADER_H = 0.70
+HEADER_RULE_H = 0.04
+ZONE_TOP = HEADER_H + HEADER_RULE_H            # 0.74 inches
+FOOTER_TOP = 7.02
 
 FONT_HEADING = "Calibri"
 FONT_BODY = "Calibri"
 
-# Brand-Locked Color System
-SLATE_CANVAS = RGBColor(248, 250, 252)      # #F8FAFC soft off-white/slate canvas
-SLATE_TINT = RGBColor(241, 245, 249)        # #F1F5F9 subtle tinted card/panel
-CARD_WHITE = RGBColor(255, 255, 255)        # #FFFFFF crisp rounded card container
-CARD_SHADOW = RGBColor(226, 232, 240)       # #E2E8F0 soft elevation & hairline border
-RULE_SUBTLE = RGBColor(203, 213, 225)       # #CBD5E1 thin divider rule
+# Executive Brand-Locked Palette
+NAVY_GRAD_START = RGBColor(11, 31, 58)       # #0B1F3A deep executive navy
+NAVY_GRAD_END = RGBColor(30, 58, 138)        # #1E3A8A rich institutional navy
+NAVY_HEADING = RGBColor(15, 41, 74)          # #0F294A headings & slim header
+NAVY_DARK_BAR = RGBColor(8, 23, 46)          # #08172E cover bottom metadata bar
+ROYAL_BLUE = RGBColor(29, 78, 216)           # #1D4ED8 primary accent
+BLUE_TINT = RGBColor(239, 246, 255)          # #EFF6FF soft blue marker fill
 
-NAVY_HEADING = RGBColor(15, 41, 74)         # #0F294A deep navy headings & slim header
-ROYAL_BLUE = RGBColor(29, 78, 216)          # #1D4ED8 primary royal blue accent
-BLUE_TINT = RGBColor(239, 246, 255)         # #EFF6FF soft blue marker fill
+SLATE_CANVAS = RGBColor(248, 250, 252)       # #F8FAFC full-bleed content canvas
+SLATE_PANEL = RGBColor(241, 245, 249)        # #F1F5F9 full-height secondary column/panel
+RULE_HAIRLINE = RGBColor(226, 232, 240)      # #E2E8F0 ultra-clean divider hairline
+RULE_SUBTLE = RGBColor(203, 213, 225)        # #CBD5E1 footer/column divider
 
-MINT_BG = RGBColor(236, 253, 245)           # #ECFDF5 muted mint highlight fill
-EMERALD_ACCENT = RGBColor(5, 150, 105)      # #059669 muted emerald tag/accent
-MINT_BORDER = RGBColor(167, 243, 208)       # #A7F3D0 subtle mint border
+MINT_BG = RGBColor(236, 253, 245)            # #ECFDF5 full-bleed mint callout zone
+EMERALD_ACCENT = RGBColor(5, 150, 105)       # #059669 emerald tag & highlight
+EMERALD_BRIGHT = RGBColor(16, 185, 129)      # #10B981 vibrant thin accent line
+MINT_BORDER = RGBColor(167, 243, 208)        # #A7F3D0 soft mint pill edge
+MINT_TEXT_LIGHT = RGBColor(167, 243, 208)    # #A7F3D0 readable light mint on dark navy
 
-TEXT_BODY = RGBColor(30, 41, 59)            # #1E293B crisp slate body text
-TEXT_MUTED = RGBColor(100, 116, 139)        # #64748B low-contrast footer/meta text
+CARD_WHITE = RGBColor(255, 255, 255)
+TEXT_BODY = RGBColor(30, 41, 59)             # #1E293B
+TEXT_MUTED = RGBColor(100, 116, 139)         # #64748B
+SLATE_LIGHT = RGBColor(203, 213, 225)        # #CBD5E1 light body on dark navy
 
-# Consistent Typography Scale
-TITLE_PT_COVER = 32
-TITLE_PT_SECTION = 28
+TITLE_PT_COVER = 34
+TITLE_PT_SECTION = 32
 TITLE_PT_SLIDE = 28
 BODY_PT_PRIMARY = 16
 BODY_PT_COMPACT = 15
 FOOTER_PT = 11
 
-CHARS_PER_LINE = 80
+CHARS_PER_LINE = 84
 MAX_BULLET_CHARS = 240
-MAX_LINES_WITH_CALLOUT = 8
-MAX_LINES_NO_CALLOUT = 11
+MAX_LINES_WITH_CALLOUT = 9
+MAX_LINES_NO_CALLOUT = 12
 
 
 def normalize_preset(deck_preset: str | None) -> str:
@@ -80,10 +87,10 @@ def normalize_preset(deck_preset: str | None) -> str:
     return "full_lecture"
 
 
-def _fit_image_box(logo_path: Path, max_width: float, max_height: float) -> tuple[float, float]:
+def _fit_image_box(img_path: Path, max_width: float, max_height: float) -> tuple[float, float]:
     """Return (width_inches, height_inches) preserving aspect ratio."""
     try:
-        with Image.open(logo_path) as im:
+        with Image.open(img_path) as im:
             w, h = im.size
             if w <= 0 or h <= 0:
                 return max_width, max_height
@@ -114,26 +121,34 @@ def _add_rect(
         shape.line.color.rgb = line_color
         shape.line.width = Pt(line_pt)
     if rounded and shape.adjustments:
-        shape.adjustments[0] = 0.04
+        shape.adjustments[0] = 0.08
     return shape
 
 
-def _add_card(
+def _add_gradient_bg(
     slide: Any,
-    left: float,
-    top: float,
-    width: float,
-    height: float,
-    fill_color: RGBColor = CARD_WHITE,
-    accent_bar_color: RGBColor | None = ROYAL_BLUE,
-    border_color: RGBColor = CARD_SHADOW,
+    start_color: RGBColor = NAVY_GRAD_START,
+    end_color: RGBColor = NAVY_GRAD_END,
+    angle: float = 35.0,
 ) -> Any:
-    """Clean rounded card container with subtle elevation and optional left accent bar."""
-    _add_rect(slide, left + 0.025, top + 0.035, width, height, CARD_SHADOW, rounded=True)
-    card = _add_rect(slide, left, top, width, height, fill_color, line_color=border_color, line_pt=0.75, rounded=True)
-    if accent_bar_color is not None:
-        _add_rect(slide, left, top, 0.075, height, accent_bar_color)
-    return card
+    """Full-bleed gradient background rectangle spanning the entire 16:9 canvas."""
+    shape = slide.shapes.add_shape(
+        MSO_SHAPE.RECTANGLE,
+        Inches(0),
+        Inches(0),
+        SLIDE_WIDTH,
+        SLIDE_HEIGHT,
+    )
+    shape.line.fill.background()
+    fill = shape.fill
+    fill.gradient()
+    fill.gradient_angle = angle
+    stops = fill.gradient_stops
+    stops[0].position = 0.0
+    stops[0].color.rgb = start_color
+    stops[1].position = 1.0
+    stops[1].color.rgb = end_color
+    return shape
 
 
 def _add_textbox(
@@ -155,8 +170,8 @@ def _add_textbox(
     tf = box.text_frame
     tf.word_wrap = True
     tf.vertical_anchor = valign
-    tf.margin_left = Inches(0.04)
-    tf.margin_right = Inches(0.04)
+    tf.margin_left = Inches(0.03)
+    tf.margin_right = Inches(0.03)
     tf.margin_top = Inches(0.02)
     tf.margin_bottom = Inches(0.02)
     p = tf.paragraphs[0]
@@ -186,7 +201,7 @@ def _place_logo_seamless(
     box_height: float,
     align_left: bool = False,
 ) -> None:
-    """Place transparent college_logo.png seamlessly with zero boxy white border or shadow."""
+    """Place transparent college_logo.png seamlessly with zero border or rectangular card frame."""
     if not logo_path or not logo_path.exists():
         return
     w, h = _fit_image_box(logo_path, box_width, box_height)
@@ -201,10 +216,12 @@ def _add_content_chrome(
     institution_name: str,
     breadcrumb: str,
 ) -> None:
-    """Apply #F8FAFC canvas, slim #0F294A header bar, #1D4ED8 accent rule, and seamless top-right logo."""
+    """Full-bleed #F8FAFC canvas, slim edge-to-edge #0F294A header, #1D4ED8 rule, and seamless logo."""
     _add_rect(slide, 0, 0, SLIDE_WIDTH_IN, SLIDE_HEIGHT_IN, SLATE_CANVAS)
-    _add_rect(slide, 0, 0, SLIDE_WIDTH_IN, 0.70, NAVY_HEADING)
-    _add_rect(slide, 0, 0.70, SLIDE_WIDTH_IN, 0.04, ROYAL_BLUE)
+    _add_rect(slide, 0, 0, SLIDE_WIDTH_IN, HEADER_H, NAVY_HEADING)
+    _add_rect(slide, 0, HEADER_H, SLIDE_WIDTH_IN, HEADER_RULE_H, ROYAL_BLUE)
+    # Full-bleed left structural accent stripe
+    _add_rect(slide, 0, ZONE_TOP, 0.10, SLIDE_HEIGHT_IN - ZONE_TOP, ROYAL_BLUE)
 
     _add_textbox(
         slide,
@@ -215,7 +232,7 @@ def _add_content_chrome(
         institution_name.upper(),
         font_size=9,
         bold=True,
-        color=MINT_BORDER,
+        color=MINT_TEXT_LIGHT,
         font_name=FONT_HEADING,
     )
     _add_textbox(
@@ -241,31 +258,36 @@ def _add_locked_footer(
     course_code: str,
     topic_label: str,
     faculty_name: str,
+    dark_bg: bool = False,
 ) -> None:
-    """Slim, low-contrast 11pt footer bar: Department | Course | Topic | Faculty | Slide X of Y."""
-    _add_rect(slide, MARGIN_X, 6.98, CONTENT_WIDTH, 0.015, RULE_SUBTLE)
+    """Slim, low-contrast 11pt footer bar spanning full width without shrinking main canvas."""
+    rule_col = RGBColor(51, 65, 85) if dark_bg else RULE_SUBTLE
+    text_col = SLATE_LIGHT if dark_bg else TEXT_MUTED
+    num_col = MINT_TEXT_LIGHT if dark_bg else NAVY_HEADING
+
+    _add_rect(slide, 0.10 if not dark_bg else 0, FOOTER_TOP, SLIDE_WIDTH_IN - (0.10 if not dark_bg else 0), 0.015, rule_col)
     left_meta = f"{department} | {course_code} | {topic_label} | {faculty_name}"
     _add_textbox(
         slide,
         MARGIN_X,
-        7.03,
+        7.07,
         10.1,
         0.34,
         left_meta,
         font_size=FOOTER_PT,
-        color=TEXT_MUTED,
+        color=text_col,
         valign=MSO_ANCHOR.MIDDLE,
     )
     _add_textbox(
         slide,
         10.85,
-        7.03,
+        7.07,
         SLIDE_WIDTH_IN - MARGIN_X - 10.85,
         0.34,
         f"Slide {slide_num} of {total_slides}",
         font_size=FOOTER_PT,
         bold=True,
-        color=NAVY_HEADING,
+        color=num_col,
         align=PP_ALIGN.RIGHT,
         valign=MSO_ANCHOR.MIDDLE,
     )
@@ -354,19 +376,66 @@ def _render_bullet_card_slide(
     image_paths: list[Path] | None = None,
     step_prefix: str = "",
 ) -> Any:
-    """Render a #F8FAFC content slide with 28pt navy heading, rounded cards, 15-16pt bullets, and optional captioned image column."""
+    """Full-bleed edge-to-edge content slide with hairline rows or full-height 2-column image split."""
     slide = prs.slides.add_slide(blank_layout)
     _add_content_chrome(slide, logo_path, institution_name, breadcrumb)
 
     valid_images = [Path(p) for p in (image_paths or []) if Path(p).exists()][:2]
+    has_images = len(valid_images) > 0
 
-    title_width = 9.35 if badge_label else CONTENT_WIDTH
-    title_pt = TITLE_PT_SLIDE if len(heading) <= 52 else 24
+    # Full-height right edge-to-edge media panel (drawn first so footer/header align cleanly)
+    split_x = 8.15
+    if has_images:
+        panel_w = SLIDE_WIDTH_IN - split_x
+        _add_rect(slide, split_x, ZONE_TOP, panel_w, FOOTER_TOP - ZONE_TOP, SLATE_PANEL)
+        _add_rect(slide, split_x, ZONE_TOP, 0.025, FOOTER_TOP - ZONE_TOP, RULE_SUBTLE)
+
+        pad_x = 0.36
+        pad_y = 0.28
+        caption_h = 0.32
+        slot_gap = 0.22
+        num_imgs = len(valid_images)
+        max_slot_w = panel_w - 2 * pad_x
+        total_slot_h = (FOOTER_TOP - ZONE_TOP - 2 * pad_y - slot_gap * (num_imgs - 1)) / num_imgs
+        max_img_h = max(0.7, total_slot_h - caption_h - 0.06)
+
+        for i_idx, img_path in enumerate(valid_images):
+            slot_top = ZONE_TOP + pad_y + i_idx * (total_slot_h + slot_gap)
+            fitted_w, fitted_h = _fit_image_box(img_path, max_slot_w, max_img_h)
+            img_x = split_x + pad_x + (max_slot_w - fitted_w) / 2
+            img_y = slot_top + (max_img_h - fitted_h) / 2
+            slide.shapes.add_picture(
+                str(img_path),
+                Inches(img_x),
+                Inches(img_y),
+                width=Inches(fitted_w),
+                height=Inches(fitted_h),
+            )
+            _add_textbox(
+                slide,
+                split_x + pad_x,
+                slot_top + max_img_h + 0.05,
+                max_slot_w,
+                caption_h,
+                _friendly_image_caption(img_path, i_idx + 1, heading),
+                font_size=11,
+                italic=True,
+                color=TEXT_MUTED,
+                align=PP_ALIGN.CENTER,
+                valign=MSO_ANCHOR.MIDDLE,
+            )
+
+    # Left (or full-width) content zone
+    zone_right = (split_x - 0.35) if has_images else (SLIDE_WIDTH_IN - MARGIN_X)
+    zone_w = zone_right - MARGIN_X
+
+    title_w = (zone_w - 2.35) if (badge_label and not has_images) else zone_w
+    title_pt = TITLE_PT_SLIDE if len(heading) <= (36 if has_images else 54) else 24
     _add_textbox(
         slide,
         MARGIN_X,
-        0.86,
-        title_width,
+        0.92,
+        title_w,
         0.64,
         heading,
         font_size=title_pt,
@@ -376,24 +445,14 @@ def _render_bullet_card_slide(
         valign=MSO_ANCHOR.MIDDLE,
     )
 
-    if badge_label:
-        badge_w = 2.48
-        badge_left = SLIDE_WIDTH_IN - MARGIN_X - badge_w
-        _add_rect(
-            slide,
-            badge_left,
-            0.98,
-            badge_w,
-            0.38,
-            MINT_BG,
-            line_color=MINT_BORDER,
-            line_pt=1.0,
-            rounded=True,
-        )
+    if badge_label and not has_images:
+        badge_w = 2.20
+        badge_left = zone_right - badge_w
+        _add_rect(slide, badge_left, 1.04, badge_w, 0.38, MINT_BG, line_color=MINT_BORDER, line_pt=1.0, rounded=True)
         _add_textbox(
             slide,
             badge_left + 0.08,
-            1.00,
+            1.06,
             badge_w - 0.16,
             0.34,
             badge_label,
@@ -404,23 +463,26 @@ def _render_bullet_card_slide(
             valign=MSO_ANCHOR.MIDDLE,
         )
 
-    has_callout = bool(callout_text.strip())
-    card_top = 1.60
-    callout_h = 0.88 if has_callout else 0.0
-    callout_gap = 0.16 if has_callout else 0.0
-    card_height = 6.84 - card_top - callout_h - callout_gap
+    # Thin section divider below heading
+    _add_rect(slide, MARGIN_X, 1.62, zone_w, 0.018, RULE_SUBTLE)
 
-    text_card_width = 7.30 if valid_images else CONTENT_WIDTH
-    _add_card(slide, MARGIN_X, card_top, text_card_width, card_height, CARD_WHITE, ROYAL_BLUE)
+    has_callout = bool(callout_text.strip())
+    callout_h = 0.92 if has_callout else 0.0
+    callout_top = FOOTER_TOP - callout_h
+    list_top = 1.76
+    list_bottom = (callout_top - 0.14) if has_callout else (FOOTER_TOP - 0.16)
+    list_h = list_bottom - list_top
 
     count = max(1, len(bullets))
-    inner_pad = 0.24
-    row_gap = 0.14
-    row_h = min(1.06, (card_height - 2 * inner_pad - row_gap * (count - 1)) / count)
-    body_pt = BODY_PT_COMPACT if (valid_images or count >= 5) else BODY_PT_PRIMARY
+    row_gap = 0.10
+    row_h = min(1.12, (list_h - row_gap * (count - 1)) / count)
+    body_pt = BODY_PT_COMPACT if (has_images or count >= 5) else BODY_PT_PRIMARY
 
     for b_idx, bullet_text in enumerate(bullets):
-        by = card_top + inner_pad + b_idx * (row_h + row_gap)
+        by = list_top + b_idx * (row_h + row_gap)
+        if b_idx > 0:
+            _add_rect(slide, MARGIN_X, by - row_gap / 2, zone_w, 0.012, RULE_HAIRLINE)
+
         if step_prefix:
             marker_w = 0.82
             marker_h = 0.36
@@ -428,7 +490,7 @@ def _render_bullet_card_slide(
             marker_fill = MINT_BG
             marker_line = EMERALD_ACCENT
             marker_fg = EMERALD_ACCENT
-            text_offset = 1.24
+            text_offset = 1.02
         else:
             marker_w = 0.38
             marker_h = 0.38
@@ -436,11 +498,11 @@ def _render_bullet_card_slide(
             marker_fill = BLUE_TINT
             marker_line = ROYAL_BLUE
             marker_fg = ROYAL_BLUE
-            text_offset = 0.82
+            text_offset = 0.56
 
         _add_rect(
             slide,
-            MARGIN_X + 0.28,
+            MARGIN_X,
             by + (row_h - marker_h) / 2,
             marker_w,
             marker_h,
@@ -451,7 +513,7 @@ def _render_bullet_card_slide(
         )
         _add_textbox(
             slide,
-            MARGIN_X + 0.28,
+            MARGIN_X,
             by + (row_h - marker_h) / 2,
             marker_w,
             marker_h,
@@ -466,7 +528,7 @@ def _render_bullet_card_slide(
             slide,
             MARGIN_X + text_offset,
             by,
-            text_card_width - text_offset - 0.24,
+            zone_w - text_offset,
             row_h,
             bullet_text,
             font_size=body_pt,
@@ -474,55 +536,17 @@ def _render_bullet_card_slide(
             valign=MSO_ANCHOR.MIDDLE,
         )
 
-    # Right column: bounded image/diagram card with aspect-ratio-safe fit & caption
-    if valid_images:
-        img_panel_left = MARGIN_X + text_card_width + 0.24
-        img_panel_w = CONTENT_WIDTH - text_card_width - 0.24
-        _add_card(slide, img_panel_left, card_top, img_panel_w, card_height, SLATE_TINT, EMERALD_ACCENT)
-
-        pad = 0.20
-        slot_gap = 0.16
-        caption_h = 0.30
-        num_imgs = len(valid_images)
-        max_slot_w = img_panel_w - 2 * pad
-        total_slot_h = (card_height - 2 * pad - slot_gap * (num_imgs - 1)) / num_imgs
-        max_img_h = max(0.6, total_slot_h - caption_h - 0.06)
-
-        for i_idx, img_path in enumerate(valid_images):
-            slot_top = card_top + pad + i_idx * (total_slot_h + slot_gap)
-            fitted_w, fitted_h = _fit_image_box(img_path, max_slot_w, max_img_h)
-            img_x = img_panel_left + pad + (max_slot_w - fitted_w) / 2
-            img_y = slot_top + (max_img_h - fitted_h) / 2
-            slide.shapes.add_picture(
-                str(img_path),
-                Inches(img_x),
-                Inches(img_y),
-                width=Inches(fitted_w),
-                height=Inches(fitted_h),
-            )
-            caption_y = slot_top + max_img_h + 0.04
-            _add_textbox(
-                slide,
-                img_panel_left + pad,
-                caption_y,
-                max_slot_w,
-                caption_h,
-                _friendly_image_caption(img_path, i_idx + 1, heading),
-                font_size=10,
-                italic=True,
-                color=TEXT_MUTED,
-                align=PP_ALIGN.CENTER,
-                valign=MSO_ANCHOR.MIDDLE,
-            )
-
+    # Full-bleed mint callout zone (anchored edge-to-edge on left/full zone above footer)
     if has_callout:
-        cy = card_top + card_height + callout_gap
-        _add_card(slide, MARGIN_X, cy, CONTENT_WIDTH, callout_h, MINT_BG, EMERALD_ACCENT, MINT_BORDER)
+        bar_left = 0.10
+        bar_w = (split_x - bar_left) if has_images else (SLIDE_WIDTH_IN - bar_left)
+        _add_rect(slide, bar_left, callout_top, bar_w, callout_h, MINT_BG)
+        _add_rect(slide, bar_left, callout_top, 0.08, callout_h, EMERALD_ACCENT)
         _add_textbox(
             slide,
-            MARGIN_X + 0.26,
-            cy + 0.07,
-            CONTENT_WIDTH - 0.44,
+            MARGIN_X,
+            callout_top + 0.08,
+            zone_w,
             0.22,
             callout_title.upper(),
             font_size=9,
@@ -531,10 +555,10 @@ def _render_bullet_card_slide(
         )
         _add_textbox(
             slide,
-            MARGIN_X + 0.26,
-            cy + 0.29,
-            CONTENT_WIDTH - 0.44,
-            0.52,
+            MARGIN_X,
+            callout_top + 0.30,
+            zone_w,
+            0.54,
             callout_text,
             font_size=13,
             bold=True,
@@ -556,16 +580,22 @@ def _render_revision_pair_slide(
     pair_idx: int,
     total_pairs: int,
 ) -> Any:
-    """High-density Revision layout packing 2 sub-points side-by-side inside rounded cards."""
+    """Full-bleed 2-column Revision split (edge-to-edge #F8FAFC left & #F1F5F9 right, zero floating boxes)."""
     slide = prs.slides.add_slide(blank_layout)
     _add_content_chrome(slide, logo_path, institution_name, breadcrumb)
 
+    mid_x = SLIDE_WIDTH_IN / 2  # 6.6665
+    if len(pair) == 2:
+        _add_rect(slide, mid_x, ZONE_TOP, SLIDE_WIDTH_IN - mid_x, FOOTER_TOP - ZONE_TOP, SLATE_PANEL)
+        _add_rect(slide, mid_x, ZONE_TOP, 0.02, FOOTER_TOP - ZONE_TOP, RULE_SUBTLE)
+
+    # Top title banner strip
     _add_textbox(
         slide,
         MARGIN_X,
         0.86,
-        9.1,
-        0.60,
+        8.6,
+        0.54,
         f"Rapid Revision Summary ({pair_idx + 1}/{total_pairs})",
         font_size=TITLE_PT_SLIDE,
         bold=True,
@@ -573,12 +603,12 @@ def _render_revision_pair_slide(
         font_name=FONT_HEADING,
         valign=MSO_ANCHOR.MIDDLE,
     )
-    _add_rect(slide, SLIDE_WIDTH_IN - MARGIN_X - 2.3, 0.98, 2.3, 0.36, MINT_BG, line_color=MINT_BORDER, rounded=True)
+    _add_rect(slide, SLIDE_WIDTH_IN - MARGIN_X - 2.25, 0.96, 2.25, 0.36, MINT_BG, line_color=MINT_BORDER, rounded=True)
     _add_textbox(
         slide,
-        SLIDE_WIDTH_IN - MARGIN_X - 2.25,
-        1.00,
-        2.2,
+        SLIDE_WIDTH_IN - MARGIN_X - 2.20,
+        0.98,
+        2.15,
         0.32,
         "HIGH-YIELD REVIEW",
         font_size=9,
@@ -587,26 +617,24 @@ def _render_revision_pair_slide(
         align=PP_ALIGN.CENTER,
         valign=MSO_ANCHOR.MIDDLE,
     )
-
-    col_gap = 0.28
-    col_w = (CONTENT_WIDTH - col_gap) / 2 if len(pair) == 2 else CONTENT_WIDTH
-    card_top = 1.60
-    card_h = 5.20
+    _add_rect(slide, MARGIN_X, 1.48, CONTENT_WIDTH, 0.018, RULE_SUBTLE)
 
     notes_parts = []
     for idx, item in enumerate(pair):
         sp = item["sp"]
-        left = MARGIN_X + idx * (col_w + col_gap)
-        _add_card(slide, left, card_top, col_w, card_h, CARD_WHITE, ROYAL_BLUE if idx == 0 else EMERALD_ACCENT)
-        _add_rect(slide, left + 0.075, card_top, col_w - 0.075, 0.56, SLATE_TINT)
+        col_left = MARGIN_X if idx == 0 else (mid_x + 0.45)
+        col_w = (mid_x - MARGIN_X - 0.35) if len(pair) == 2 else CONTENT_WIDTH
+        col_accent = ROYAL_BLUE if idx == 0 else EMERALD_ACCENT
+
+        _add_rect(slide, col_left, 1.66, 0.07, 0.46, col_accent)
         _add_textbox(
             slide,
-            left + 0.24,
-            card_top + 0.08,
-            col_w - 0.44,
-            0.40,
+            col_left + 0.18,
+            1.64,
+            col_w - 0.18,
+            0.50,
             sp.get("slide_title") or sp.get("label", "Concept"),
-            font_size=16,
+            font_size=17,
             bold=True,
             color=NAVY_HEADING,
             valign=MSO_ANCHOR.MIDDLE,
@@ -614,16 +642,18 @@ def _render_revision_pair_slide(
 
         bullets = (sp.get("bullets") or [sp.get("label", "")])[:5]
         formula = (sp.get("formula_or_note") or "").strip()
-        bullet_area_h = card_h - 0.72 - (0.88 if formula else 0.16)
+        bullet_top = 2.26
+        formula_h = 0.86 if formula else 0.0
+        bullet_h = (FOOTER_TOP - 0.18 - formula_h - (0.14 if formula else 0.0)) - bullet_top
 
-        tb = slide.shapes.add_textbox(Inches(left + 0.24), Inches(card_top + 0.66), Inches(col_w - 0.44), Inches(bullet_area_h))
+        tb = slide.shapes.add_textbox(Inches(col_left), Inches(bullet_top), Inches(col_w), Inches(bullet_h))
         tf = tb.text_frame
         tf.word_wrap = True
         b_pt = BODY_PT_COMPACT if len(bullets) <= 3 else 13
         for b_i, b_txt in enumerate(bullets):
             clipped, _ = _truncate_bullet(b_txt, 145)
             p = tf.paragraphs[0] if b_i == 0 else tf.add_paragraph()
-            p.space_after = Pt(7)
+            p.space_after = Pt(8)
             r = p.add_run()
             r.text = f"▪  {clipped}"
             r.font.name = FONT_BODY
@@ -631,14 +661,17 @@ def _render_revision_pair_slide(
             r.font.color.rgb = TEXT_BODY
 
         if formula:
-            fy = card_top + card_h - 0.84
-            _add_rect(slide, left + 0.22, fy, col_w - 0.40, 0.68, MINT_BG, line_color=MINT_BORDER, rounded=True)
+            fy = FOOTER_TOP - formula_h
+            zone_x = 0.10 if idx == 0 else mid_x
+            zone_bw = (mid_x - 0.10) if idx == 0 else (SLIDE_WIDTH_IN - mid_x)
+            _add_rect(slide, zone_x, fy, zone_bw, formula_h, MINT_BG)
+            _add_rect(slide, zone_x, fy, 0.07, formula_h, EMERALD_ACCENT)
             _add_textbox(
                 slide,
-                left + 0.34,
-                fy + 0.06,
-                col_w - 0.64,
-                0.56,
+                col_left,
+                fy + 0.08,
+                col_w,
+                formula_h - 0.16,
                 formula,
                 font_size=11,
                 bold=True,
@@ -669,7 +702,7 @@ def compile_lecture_pptx(
     custom_notes: str = "",
     custom_bullets: list[str] | None = None,
 ) -> BytesIO:
-    """Compile selected sub-points + optional custom bullets into a brand-locked 16:9 .pptx stream."""
+    """Compile selected sub-points + optional custom bullets into a full-bleed executive 16:9 .pptx stream."""
     prs = Presentation()
     prs.slide_width = SLIDE_WIDTH
     prs.slide_height = SLIDE_HEIGHT
@@ -698,7 +731,7 @@ def compile_lecture_pptx(
         use_summary = True if include_summary is None else include_summary
         bullet_cap = max_bullets_per_slide or 5
 
-    inst_name = institution.get("name", "Apex Institute of Engineering & Technology")
+    inst_name = institution.get("name", "SlideVault Institution")
     department = course.get("department") or institution.get("department", "Academic Department")
     course_code = course.get("course_code") or course.get("code", "COURSE")
     course_title = course.get("title", "Course Title")
@@ -725,67 +758,53 @@ def compile_lecture_pptx(
     )
 
     # ------------------------------------------------------------------
-    # 1. Cover Slide: #F8FAFC canvas, left+top accent bands, seamless logo, clear hierarchy
+    # 1. Full-Bleed Executive Cover Slide (rich deep-navy gradient + seamless logo)
     # ------------------------------------------------------------------
     title_slide = prs.slides.add_slide(blank_layout)
-    _add_rect(title_slide, 0, 0, SLIDE_WIDTH_IN, SLIDE_HEIGHT_IN, SLATE_CANVAS)
-    # Subtle left + top architectural accent bands
-    _add_rect(title_slide, 0, 0, 0.22, SLIDE_HEIGHT_IN, NAVY_HEADING)
-    _add_rect(title_slide, 0.22, 0, 0.06, SLIDE_HEIGHT_IN, ROYAL_BLUE)
-    _add_rect(title_slide, 0.28, 0, SLIDE_WIDTH_IN - 0.28, 0.14, NAVY_HEADING)
-    _add_rect(title_slide, 0.28, 0.14, SLIDE_WIDTH_IN - 0.28, 0.04, EMERALD_ACCENT)
+    _add_gradient_bg(title_slide, NAVY_GRAD_START, NAVY_GRAD_END, angle=30.0)
+    # Left & top subtle executive accent bands
+    _add_rect(title_slide, 0, 0, 0.18, SLIDE_HEIGHT_IN, ROYAL_BLUE)
+    _add_rect(title_slide, 0.18, 0, 0.04, SLIDE_HEIGHT_IN, EMERALD_BRIGHT)
+    _add_rect(title_slide, 0.22, 0, SLIDE_WIDTH_IN - 0.22, 0.08, ROYAL_BLUE)
 
-    # Left-aligned seamless transparent logo + institution header
     content_x = 1.05
     if logo_path and logo_path.exists():
-        _place_logo_seamless(title_slide, logo_path, content_x, 0.72, 1.35, 1.35, align_left=True)
+        _place_logo_seamless(title_slide, logo_path, content_x, 0.85, 1.30, 1.30, align_left=True)
         _add_textbox(
             title_slide,
-            content_x + 1.58,
-            0.94,
-            9.5,
+            content_x + 1.55,
+            1.02,
+            9.6,
             0.34,
             inst_name.upper(),
             font_size=13,
             bold=True,
-            color=NAVY_HEADING,
+            color=MINT_TEXT_LIGHT,
             font_name=FONT_HEADING,
         )
         _add_textbox(
             title_slide,
-            content_x + 1.58,
-            1.30,
-            9.5,
+            content_x + 1.55,
+            1.38,
+            9.6,
             0.34,
             department,
             font_size=13,
-            color=TEXT_MUTED,
+            color=SLATE_LIGHT,
         )
-        hero_top = 2.45
+        hero_top = 2.55
     else:
-        _add_textbox(
-            title_slide,
-            content_x,
-            0.95,
-            10.5,
-            0.34,
-            inst_name.upper(),
-            font_size=13,
-            bold=True,
-            color=NAVY_HEADING,
-            font_name=FONT_HEADING,
-        )
-        _add_textbox(title_slide, content_x, 1.30, 10.5, 0.34, department, font_size=13, color=TEXT_MUTED)
-        hero_top = 2.15
+        _add_textbox(title_slide, content_x, 1.0, 10.5, 0.34, inst_name.upper(), font_size=13, bold=True, color=MINT_TEXT_LIGHT)
+        _add_textbox(title_slide, content_x, 1.36, 10.5, 0.34, department, font_size=13, color=SLATE_LIGHT)
+        hero_top = 2.25
 
-    # Course / Semester + Preset Mint Pill
     pill_parts = [course_code]
     if semester:
         pill_parts.append(semester)
     pill_parts.append(preset_badges[preset])
     pill_text = "  •  ".join(pill_parts)
-    pill_w = min(6.2, max(3.6, len(pill_text) * 0.115 + 0.6))
-    _add_rect(title_slide, content_x, hero_top, pill_w, 0.40, MINT_BG, line_color=MINT_BORDER, line_pt=1.0, rounded=True)
+    pill_w = min(6.4, max(3.6, len(pill_text) * 0.115 + 0.6))
+    _add_rect(title_slide, content_x, hero_top, pill_w, 0.40, MINT_BG, line_color=EMERALD_BRIGHT, line_pt=1.0, rounded=True)
     _add_textbox(
         title_slide,
         content_x + 0.14,
@@ -799,17 +818,16 @@ def compile_lecture_pptx(
         valign=MSO_ANCHOR.MIDDLE,
     )
 
-    # Executive 32pt Title & 17pt Subtitle
     _add_textbox(
         title_slide,
         content_x,
-        hero_top + 0.60,
+        hero_top + 0.62,
         11.2,
         1.25,
         deck_title,
         font_size=TITLE_PT_COVER,
         bold=True,
-        color=NAVY_HEADING,
+        color=CARD_WHITE,
         font_name=FONT_HEADING,
         valign=MSO_ANCHOR.MIDDLE,
     )
@@ -820,47 +838,48 @@ def compile_lecture_pptx(
     _add_textbox(
         title_slide,
         content_x,
-        hero_top + 1.92,
+        hero_top + 1.94,
         11.0,
         0.44,
         subtitle_line,
         font_size=17,
-        color=TEXT_BODY,
+        color=SLATE_LIGHT,
     )
 
-    # Thin divider rule + balanced Faculty & Date metadata
-    _add_rect(title_slide, content_x, 6.28, 11.4, 0.02, RULE_SUBTLE)
+    # Full-bleed bottom metadata bar on cover slide
+    _add_rect(title_slide, 0.22, 6.42, SLIDE_WIDTH_IN - 0.22, 1.08, NAVY_DARK_BAR)
+    _add_rect(title_slide, 0.22, 6.42, SLIDE_WIDTH_IN - 0.22, 0.025, EMERALD_BRIGHT)
     _add_textbox(
         title_slide,
         content_x,
-        6.42,
-        6.2,
+        6.58,
+        6.4,
         0.36,
         f"Faculty: {faculty_name}",
         font_size=15,
         bold=True,
-        color=NAVY_HEADING,
+        color=CARD_WHITE,
     )
     _add_textbox(
         title_slide,
         7.8,
-        6.42,
-        4.65,
+        6.58,
+        4.85,
         0.36,
         f"Date: {lecture_date.strip() or 'Academic Term'}",
         font_size=15,
-        color=TEXT_MUTED,
+        color=MINT_TEXT_LIGHT,
         align=PP_ALIGN.RIGHT,
     )
     _add_textbox(
         title_slide,
         content_x,
-        6.92,
-        11.4,
-        0.32,
-        f"{department} | {course_code} | {primary_topic_label} | Slide 1",
+        6.98,
+        11.6,
+        0.30,
+        f"{department} | {course_code} | {primary_topic_label}",
         font_size=FOOTER_PT,
-        color=TEXT_MUTED,
+        color=SLATE_LIGHT,
     )
     _set_speaker_notes(
         title_slide,
@@ -870,10 +889,10 @@ def compile_lecture_pptx(
         f"Faculty: {faculty_name}",
     )
 
-    footer_slides: list[tuple[Any, str]] = []
+    footer_slides: list[tuple[Any, str, bool]] = []
 
     # ------------------------------------------------------------------
-    # 2. Agenda Slide (full_lecture only)
+    # 2. Agenda Slide (full_lecture only — clean edge-to-edge rows)
     # ------------------------------------------------------------------
     if use_agenda and all_subpoints:
         agenda_chunks = _chunk_list(all_subpoints, 6)
@@ -885,7 +904,7 @@ def compile_lecture_pptx(
             _add_textbox(
                 slide,
                 MARGIN_X,
-                0.86,
+                0.88,
                 CONTENT_WIDTH,
                 0.56,
                 f"Lecture Agenda & Covered Concepts{title_suffix}",
@@ -895,6 +914,7 @@ def compile_lecture_pptx(
                 font_name=FONT_HEADING,
                 valign=MSO_ANCHOR.MIDDLE,
             )
+            _add_rect(slide, MARGIN_X, 1.50, CONTENT_WIDTH, 0.018, RULE_SUBTLE)
 
             start_num = chunk_idx * 6 + 1
             notes_lines = [f"Lecture Agenda ({chunk_idx + 1}/{len(agenda_chunks)}):"]
@@ -902,15 +922,16 @@ def compile_lecture_pptx(
                 unit = item["unit"]
                 topic = item["topic"]
                 sp = item["sp"]
-                y = 1.56 + idx * 0.86
-                _add_card(slide, MARGIN_X, y, CONTENT_WIDTH, 0.74, CARD_WHITE, ROYAL_BLUE)
-                _add_rect(slide, MARGIN_X + 0.20, y + 0.16, 0.42, 0.42, NAVY_HEADING, rounded=True)
+                y = 1.66 + idx * 0.86
+                if idx > 0:
+                    _add_rect(slide, MARGIN_X, y - 0.06, CONTENT_WIDTH, 0.012, RULE_HAIRLINE)
+                _add_rect(slide, MARGIN_X, y + 0.14, 0.44, 0.44, NAVY_HEADING, rounded=True)
                 _add_textbox(
                     slide,
-                    MARGIN_X + 0.20,
-                    y + 0.17,
+                    MARGIN_X,
+                    y + 0.15,
+                    0.44,
                     0.42,
-                    0.40,
                     f"{start_num + idx:02d}",
                     font_size=12,
                     bold=True,
@@ -919,12 +940,12 @@ def compile_lecture_pptx(
                     valign=MSO_ANCHOR.MIDDLE,
                 )
                 slide_t = sp.get("slide_title") or sp.get("label", "Slide")
-                _add_textbox(slide, MARGIN_X + 0.78, y + 0.08, 8.6, 0.32, slide_t, font_size=15, bold=True, color=NAVY_HEADING)
+                _add_textbox(slide, MARGIN_X + 0.62, y + 0.06, 8.9, 0.34, slide_t, font_size=16, bold=True, color=NAVY_HEADING)
                 _add_textbox(
                     slide,
-                    MARGIN_X + 0.78,
+                    MARGIN_X + 0.62,
                     y + 0.40,
-                    8.6,
+                    8.9,
                     0.26,
                     f"Unit {unit.get('unit_number', '')}: {topic.get('title', '')}",
                     font_size=11,
@@ -932,9 +953,9 @@ def compile_lecture_pptx(
                 )
                 _add_rect(
                     slide,
-                    SLIDE_WIDTH_IN - MARGIN_X - 2.15,
-                    y + 0.19,
-                    1.96,
+                    SLIDE_WIDTH_IN - MARGIN_X - 2.25,
+                    y + 0.18,
+                    2.25,
                     0.36,
                     MINT_BG,
                     line_color=MINT_BORDER,
@@ -942,9 +963,9 @@ def compile_lecture_pptx(
                 )
                 _add_textbox(
                     slide,
-                    SLIDE_WIDTH_IN - MARGIN_X - 2.10,
-                    y + 0.21,
-                    1.86,
+                    SLIDE_WIDTH_IN - MARGIN_X - 2.20,
+                    y + 0.20,
+                    2.15,
                     0.32,
                     sp.get("label", "Concept"),
                     font_size=10,
@@ -956,7 +977,7 @@ def compile_lecture_pptx(
                 notes_lines.append(f"{start_num + idx}. {slide_t}")
 
             _set_speaker_notes(slide, "\n".join(notes_lines))
-            footer_slides.append((slide, primary_topic_label))
+            footer_slides.append((slide, primary_topic_label, False))
 
     # ------------------------------------------------------------------
     # 3. Preset-Specific Content Pipeline
@@ -974,7 +995,7 @@ def compile_lecture_pptx(
                 pair_idx=p_idx,
                 total_pairs=len(pairs),
             )
-            footer_slides.append((rev_slide, pair[0]["topic"].get("title", primary_topic_label)))
+            footer_slides.append((rev_slide, pair[0]["topic"].get("title", primary_topic_label), False))
     else:
         for unit in selected_units:
             topics = unit.get("topics", [])
@@ -984,16 +1005,18 @@ def compile_lecture_pptx(
             unit_title = unit.get("title", "Unit")
 
             if use_dividers:
+                # Full-bleed executive navy gradient section divider
                 div_slide = prs.slides.add_slide(blank_layout)
-                _add_content_chrome(div_slide, logo_path, inst_name, f"{course_code} — {course_title}  |  Section Overview")
+                _add_gradient_bg(div_slide, NAVY_GRAD_START, NAVY_GRAD_END, angle=25.0)
+                _add_rect(div_slide, 0, 0, 0.16, SLIDE_HEIGHT_IN, EMERALD_BRIGHT)
+                _place_logo_seamless(div_slide, logo_path, SLIDE_WIDTH_IN - MARGIN_X - 0.72, 0.45, 0.72, 0.72)
 
-                _add_card(div_slide, MARGIN_X, 1.75, CONTENT_WIDTH, 3.95, SLATE_TINT, ROYAL_BLUE)
-                _add_rect(div_slide, MARGIN_X + 0.45, 2.15, 1.70, 0.42, MINT_BG, line_color=MINT_BORDER, rounded=True)
+                _add_rect(div_slide, 1.05, 1.95, 1.75, 0.42, MINT_BG, line_color=EMERALD_BRIGHT, rounded=True)
                 _add_textbox(
                     div_slide,
-                    MARGIN_X + 0.45,
-                    2.17,
-                    1.70,
+                    1.05,
+                    1.97,
+                    1.75,
                     0.38,
                     f"UNIT {unit_num}",
                     font_size=12,
@@ -1004,14 +1027,14 @@ def compile_lecture_pptx(
                 )
                 _add_textbox(
                     div_slide,
-                    MARGIN_X + 0.45,
-                    2.78,
-                    CONTENT_WIDTH - 0.9,
-                    1.20,
+                    1.05,
+                    2.60,
+                    11.2,
+                    1.35,
                     unit_title,
                     font_size=TITLE_PT_SECTION,
                     bold=True,
-                    color=NAVY_HEADING,
+                    color=CARD_WHITE,
                     font_name=FONT_HEADING,
                 )
                 topic_names = "  •  ".join(t.get("title", "") for t in topics[:4])
@@ -1019,16 +1042,16 @@ def compile_lecture_pptx(
                     topic_names += f"  (+{len(topics) - 4} more)"
                 _add_textbox(
                     div_slide,
-                    MARGIN_X + 0.45,
-                    4.18,
-                    CONTENT_WIDTH - 0.9,
+                    1.05,
+                    4.15,
+                    11.2,
                     0.9,
                     f"Covered Topics ({len(topics)}): {topic_names}",
-                    font_size=BODY_PT_PRIMARY,
-                    color=TEXT_BODY,
+                    font_size=16,
+                    color=SLATE_LIGHT,
                 )
                 _set_speaker_notes(div_slide, f"Unit {unit_num}: {unit_title}\nTopics: {topic_names}")
-                footer_slides.append((div_slide, topics[0].get("title", unit_title)))
+                footer_slides.append((div_slide, topics[0].get("title", unit_title), True))
 
             for topic in topics:
                 topic_title = topic.get("title", "Topic")
@@ -1082,7 +1105,7 @@ def compile_lecture_pptx(
                             step_prefix="STEP" if preset == "lab_briefing" else "",
                         )
                         running_idx += len(b_chunk)
-                        footer_slides.append((slide, topic_title))
+                        footer_slides.append((slide, topic_title, False))
 
     # ------------------------------------------------------------------
     # 4. Optional Custom Bullets Slides
@@ -1120,10 +1143,10 @@ def compile_lecture_pptx(
                 step_prefix="STEP" if preset == "lab_briefing" else "",
             )
             running_idx += len(b_chunk)
-            footer_slides.append((slide, primary_topic_label))
+            footer_slides.append((slide, primary_topic_label, False))
 
     # ------------------------------------------------------------------
-    # 5. Preset-Specific Closing Slide
+    # 5. Full-Bleed Preset-Specific Closing Slide (2-column edge-to-edge split)
     # ------------------------------------------------------------------
     if use_summary:
         sum_slide = prs.slides.add_slide(blank_layout)
@@ -1144,11 +1167,17 @@ def compile_lecture_pptx(
         }[preset]
 
         _add_content_chrome(sum_slide, logo_path, inst_name, f"{course_code} — {course_title}  |  {closing_bc}")
+
+        # Full-height right mint pane
+        split_x = 8.15
+        _add_rect(sum_slide, split_x, ZONE_TOP, SLIDE_WIDTH_IN - split_x, FOOTER_TOP - ZONE_TOP, MINT_BG)
+        _add_rect(sum_slide, split_x, ZONE_TOP, 0.04, FOOTER_TOP - ZONE_TOP, EMERALD_ACCENT)
+
         _add_textbox(
             sum_slide,
             MARGIN_X,
-            0.86,
-            CONTENT_WIDTH,
+            0.88,
+            split_x - MARGIN_X - 0.3,
             0.56,
             closing_heading,
             font_size=TITLE_PT_SLIDE,
@@ -1157,28 +1186,26 @@ def compile_lecture_pptx(
             font_name=FONT_HEADING,
             valign=MSO_ANCHOR.MIDDLE,
         )
+        _add_rect(sum_slide, MARGIN_X, 1.50, split_x - MARGIN_X - 0.3, 0.018, RULE_SUBTLE)
 
-        _add_card(sum_slide, MARGIN_X, 1.60, 7.25, 5.10, CARD_WHITE, ROYAL_BLUE)
-        _add_rect(sum_slide, MARGIN_X + 0.075, 1.60, 7.175, 0.52, NAVY_HEADING)
         _add_textbox(
             sum_slide,
-            MARGIN_X + 0.24,
+            MARGIN_X,
             1.66,
-            6.85,
-            0.40,
+            split_x - MARGIN_X - 0.3,
+            0.34,
             left_card_title,
-            font_size=15,
+            font_size=16,
             bold=True,
-            color=CARD_WHITE,
-            valign=MSO_ANCHOR.MIDDLE,
+            color=ROYAL_BLUE,
         )
 
-        topic_box = sum_slide.shapes.add_textbox(Inches(MARGIN_X + 0.24), Inches(2.26), Inches(6.8), Inches(4.25))
+        topic_box = sum_slide.shapes.add_textbox(Inches(MARGIN_X), Inches(2.12), Inches(split_x - MARGIN_X - 0.35), Inches(4.65))
         tf = topic_box.text_frame
         tf.word_wrap = True
         for idx, item in enumerate(all_subpoints[:7]):
             p = tf.paragraphs[0] if idx == 0 else tf.add_paragraph()
-            p.space_after = Pt(8)
+            p.space_after = Pt(9)
             r = p.add_run()
             sp = item["sp"]
             if preset == "revision" and sp.get("formula_or_note"):
@@ -1191,17 +1218,14 @@ def compile_lecture_pptx(
             r.font.size = Pt(BODY_PT_COMPACT)
             r.font.color.rgb = TEXT_BODY
 
-        right_left = MARGIN_X + 7.52
-        right_w = CONTENT_WIDTH - 7.52
-        _add_card(sum_slide, right_left, 1.60, right_w, 5.10, MINT_BG, EMERALD_ACCENT, MINT_BORDER)
         _add_textbox(
             sum_slide,
-            right_left + 0.26,
-            1.84,
-            right_w - 0.42,
+            split_x + 0.38,
+            1.15,
+            SLIDE_WIDTH_IN - split_x - 0.72,
             0.40,
             "Lab Submission & Notes" if preset == "lab_briefing" else "Faculty Notes & Next Steps",
-            font_size=16,
+            font_size=17,
             bold=True,
             color=EMERALD_ACCENT,
         )
@@ -1225,10 +1249,10 @@ def compile_lecture_pptx(
         notes_text = (custom_notes or "").strip() or default_closing
         _add_textbox(
             sum_slide,
-            right_left + 0.26,
-            2.38,
-            right_w - 0.42,
-            4.10,
+            split_x + 0.38,
+            1.72,
+            SLIDE_WIDTH_IN - split_x - 0.72,
+            4.90,
             notes_text,
             font_size=BODY_PT_COMPACT,
             color=NAVY_HEADING,
@@ -1237,12 +1261,12 @@ def compile_lecture_pptx(
             sum_slide,
             f"{closing_heading}\nPreset: {preset_badges[preset]}\nNotes: {notes_text}",
         )
-        footer_slides.append((sum_slide, primary_topic_label))
+        footer_slides.append((sum_slide, primary_topic_label, False))
 
     # Slim 11pt locked footer across every content slide
     total_slides = len(prs.slides)
     for idx, slide in enumerate(prs.slides, start=1):
-        for target_slide, slide_topic in footer_slides:
+        for target_slide, slide_topic, is_dark in footer_slides:
             if slide is target_slide:
                 _add_locked_footer(
                     slide=slide,
@@ -1252,6 +1276,7 @@ def compile_lecture_pptx(
                     course_code=course_code,
                     topic_label=slide_topic,
                     faculty_name=faculty_name,
+                    dark_bg=is_dark,
                 )
                 break
 
@@ -1271,7 +1296,7 @@ def compile_topic_pptx(
     course_title: str = "",
     department: str = "Academic Department",
     semester: str = "",
-    institution_name: str = "Apex Institute of Engineering & Technology",
+    institution_name: str = "SlideVault Institution",
     lecture_date: str = "",
     logo_path: Path | None = None,
     custom_notes: str = "",
