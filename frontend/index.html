@@ -1395,25 +1395,17 @@
       slides.push({ label: `Cover: ${coverTitle} (Logo + Prof + Date)`, isContent: false });
 
       if (chosen.length > 0) {
-        if (state.preset === "revision") {
-          for (let i = 0; i < chosen.length; i += 2) {
-            const pair = chosen.slice(i, i + 2);
-            const names = pair.map((s) => s.label || s.slide_title).join(" + ");
-            slides.push({ label: `Revision: ${names}`, isContent: true });
+        const maxBullets = state.preset === "full_lecture" ? 5 : 4;
+        chosen.forEach((sp) => {
+          const pages = Math.max(1, Math.ceil(((sp.bullets || []).length || 1) / maxBullets));
+          const activeImgs = (sp.images || []).filter((im) => im.enabled !== false).length;
+          for (let p = 0; p < pages; p += 1) {
+            const suffix = pages > 1 ? ` (cont. ${p + 1}/${pages})` : "";
+            const imgTag = p === 0 && activeImgs > 0 ? ` [${activeImgs} img]` : "";
+            const prefix = state.preset === "lab_briefing" ? "Lab: " : (state.preset === "revision" ? "Revision: " : "");
+            slides.push({ label: `${prefix}${sp.slide_title || sp.label}${suffix}${imgTag}`, isContent: true });
           }
-        } else {
-          const maxBullets = state.preset === "lab_briefing" ? 4 : 5;
-          chosen.forEach((sp) => {
-            const pages = Math.max(1, Math.ceil(((sp.bullets || []).length || 1) / maxBullets));
-            const activeImgs = (sp.images || []).filter((im) => im.enabled !== false).length;
-            for (let p = 0; p < pages; p += 1) {
-              const suffix = pages > 1 ? ` (cont. ${p + 1}/${pages})` : "";
-              const imgTag = p === 0 && activeImgs > 0 ? ` [${activeImgs} img]` : "";
-              const prefix = state.preset === "lab_briefing" ? "Lab: " : "";
-              slides.push({ label: `${prefix}${sp.slide_title || sp.label}${suffix}${imgTag}`, isContent: true });
-            }
-          });
-        }
+        });
 
         if (customBullets.length > 0) {
           slides.push({ label: `Custom Slide (${customBullets.length} bullets)`, isContent: true });

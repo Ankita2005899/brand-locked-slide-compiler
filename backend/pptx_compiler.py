@@ -82,21 +82,54 @@ MAX_LINES_NO_CALLOUT = 15
 PRESET_THEMES: dict[str, dict[str, Any]] = {
     "full_lecture": {
         "label": "FULL LECTURE",
-        "primary": RGBColor(29, 78, 216),      # #1D4ED8
-        "dark_heading": RGBColor(15, 41, 74),  # #0F294A
-        "soft_tint": RGBColor(239, 246, 255),  # #EFF6FF
+        "primary": RGBColor(29, 78, 216),             # #1D4ED8
+        "dark_heading": RGBColor(15, 41, 74),         # #0F294A
+        "soft_tint": RGBColor(239, 246, 255),         # #EFF6FF
+        "canvas_bg": RGBColor(248, 250, 252),         # #F8FAFC
+        "panel_bg": RGBColor(241, 245, 249),          # #F1F5F9
+        "cover_grad_start": RGBColor(11, 31, 58),     # #0B1F3A
+        "cover_grad_end": RGBColor(30, 58, 138),      # #1E3A8A
+        "cover_card_bg": RGBColor(15, 38, 72),        # #0F2648
+        "cover_card_border": RGBColor(59, 130, 246),  # #3B82F6
+        "cover_bar_bg": RGBColor(8, 23, 46),          # #08172E
+        "cover_bar_rule": RGBColor(16, 185, 129),     # #10B981
+        "cover_meta_accent": RGBColor(167, 243, 208), # #A7F3D0
+        "cover_card_heading": "POINTS WE WILL LEARN IN THIS PRESENTATION",
+        "callout_heading": "KEY TAKEAWAY",
     },
     "revision": {
         "label": "REVISION BRIEF",
-        "primary": RGBColor(180, 83, 9),       # #B45309
-        "dark_heading": RGBColor(69, 26, 3),   # #451A03
-        "soft_tint": RGBColor(255, 251, 235),  # #FFFBEB
+        "primary": RGBColor(180, 83, 9),              # #B45309
+        "dark_heading": RGBColor(69, 26, 3),          # #451A03
+        "soft_tint": RGBColor(255, 251, 235),         # #FFFBEB
+        "canvas_bg": RGBColor(255, 253, 247),         # #FFFDF7
+        "panel_bg": RGBColor(254, 243, 199),          # #FEF3C7
+        "cover_grad_start": RGBColor(44, 18, 4),      # #2C1204
+        "cover_grad_end": RGBColor(120, 53, 15),      # #78350F
+        "cover_card_bg": RGBColor(58, 25, 6),         # #3A1906
+        "cover_card_border": RGBColor(245, 158, 11),  # #F59E0B
+        "cover_bar_bg": RGBColor(29, 10, 2),          # #1D0A02
+        "cover_bar_rule": RGBColor(245, 158, 11),     # #F59E0B
+        "cover_meta_accent": RGBColor(253, 230, 138), # #FDE68A
+        "cover_card_heading": "RAPID REVISION FOCUS & KEY CONCEPTS",
+        "callout_heading": "EXAM RAPID-RECALL TAKEAWAY",
     },
     "lab_briefing": {
         "label": "LAB BRIEFING",
-        "primary": RGBColor(4, 120, 87),       # #047857
-        "dark_heading": RGBColor(6, 78, 59),   # #064E3B
-        "soft_tint": RGBColor(236, 253, 245),  # #ECFDF5
+        "primary": RGBColor(4, 120, 87),              # #047857
+        "dark_heading": RGBColor(6, 78, 59),          # #064E3B
+        "soft_tint": RGBColor(236, 253, 245),         # #ECFDF5
+        "canvas_bg": RGBColor(244, 251, 247),         # #F4FBF7
+        "panel_bg": RGBColor(230, 247, 239),          # #E6F7EF
+        "cover_grad_start": RGBColor(3, 43, 33),      # #032B21
+        "cover_grad_end": RGBColor(6, 95, 70),        # #065F46
+        "cover_card_bg": RGBColor(6, 59, 45),         # #063B2D
+        "cover_card_border": RGBColor(16, 185, 129),  # #10B981
+        "cover_bar_bg": RGBColor(2, 32, 24),          # #022018
+        "cover_bar_rule": RGBColor(16, 185, 129),     # #10B981
+        "cover_meta_accent": RGBColor(167, 243, 208), # #A7F3D0
+        "cover_card_heading": "HANDS-ON LAB BRIEFING & OBJECTIVES",
+        "callout_heading": "LAB CHECK / KEY TAKEAWAY",
     },
 }
 PRESET_THEMES["practical"] = PRESET_THEMES["lab_briefing"]
@@ -240,12 +273,19 @@ def _add_content_chrome(
     institution_name: str,
     breadcrumb: str,
     accent_color: RGBColor = ROYAL_BLUE,
+    theme: dict[str, Any] | None = None,
 ) -> None:
-    """Shared #F8FAFC canvas, #0F294A header, borderless logo, and subtle mode-colored left border & rule."""
-    _add_rect(slide, 0, 0, SLIDE_WIDTH_IN, SLIDE_HEIGHT_IN, SLATE_CANVAS)
-    _add_rect(slide, 0, 0, SLIDE_WIDTH_IN, HEADER_H, NAVY_HEADING)
-    _add_rect(slide, 0, HEADER_H, SLIDE_WIDTH_IN, HEADER_RULE_H, accent_color)
-    _add_rect(slide, 0, ZONE_TOP, 0.10, SLIDE_HEIGHT_IN - ZONE_TOP, accent_color)
+    """Mode-aware canvas background, dark header bar, borderless logo, and left vertical accent stripe."""
+    t = theme or PRESET_THEMES["full_lecture"]
+    canvas_bg = t.get("canvas_bg", SLATE_CANVAS)
+    header_bg = t.get("dark_heading", NAVY_HEADING)
+    line_accent = t.get("primary", accent_color)
+    meta_accent = t.get("cover_meta_accent", MINT_TEXT_LIGHT)
+
+    _add_rect(slide, 0, 0, SLIDE_WIDTH_IN, SLIDE_HEIGHT_IN, canvas_bg)
+    _add_rect(slide, 0, 0, SLIDE_WIDTH_IN, HEADER_H, header_bg)
+    _add_rect(slide, 0, HEADER_H, SLIDE_WIDTH_IN, HEADER_RULE_H, line_accent)
+    _add_rect(slide, 0, ZONE_TOP, 0.10, SLIDE_HEIGHT_IN - ZONE_TOP, line_accent)
 
     _add_textbox(
         slide,
@@ -256,7 +296,7 @@ def _add_content_chrome(
         institution_name.upper(),
         font_size=9,
         bold=True,
-        color=MINT_TEXT_LIGHT,
+        color=meta_accent,
         font_name=FONT_HEADING,
     )
     _add_textbox(
@@ -283,11 +323,12 @@ def _add_locked_footer(
     topic_label: str,
     faculty_name: str,
     dark_bg: bool = False,
+    num_color: RGBColor | None = None,
 ) -> None:
     """Slim, low-contrast 11pt footer bar spanning full width without shrinking main canvas."""
     rule_col = RGBColor(51, 65, 85) if dark_bg else RULE_SUBTLE
     text_col = SLATE_LIGHT if dark_bg else TEXT_MUTED
-    num_col = MINT_TEXT_LIGHT if dark_bg else NAVY_HEADING
+    num_col = MINT_TEXT_LIGHT if dark_bg else (num_color or NAVY_HEADING)
 
     _add_rect(slide, 0.10 if not dark_bg else 0, FOOTER_TOP, SLIDE_WIDTH_IN - (0.10 if not dark_bg else 0), 0.015, rule_col)
     left_meta = f"{department} | {course_code} | {topic_label} | {faculty_name}"
@@ -406,9 +447,10 @@ def _render_bullet_card_slide(
     t_primary = t["primary"]
     t_dark = t["dark_heading"]
     t_tint = t["soft_tint"]
+    t_panel_bg = t.get("panel_bg", SLATE_PANEL)
 
     slide = prs.slides.add_slide(blank_layout)
-    _add_content_chrome(slide, logo_path, institution_name, breadcrumb, accent_color=t_primary)
+    _add_content_chrome(slide, logo_path, institution_name, breadcrumb, accent_color=t_primary, theme=t)
 
     valid_images = [Path(p) for p in (image_paths or []) if Path(p).exists()][:2]
     has_images = len(valid_images) > 0
@@ -417,7 +459,7 @@ def _render_bullet_card_slide(
     split_x = 8.15
     if has_images:
         panel_w = SLIDE_WIDTH_IN - split_x
-        _add_rect(slide, split_x, ZONE_TOP, panel_w, FOOTER_TOP - ZONE_TOP, SLATE_PANEL)
+        _add_rect(slide, split_x, ZONE_TOP, panel_w, FOOTER_TOP - ZONE_TOP, t_panel_bg)
         _add_rect(slide, split_x, ZONE_TOP, 0.025, FOOTER_TOP - ZONE_TOP, RULE_SUBTLE)
 
         pad_x = 0.36
@@ -427,7 +469,7 @@ def _render_bullet_card_slide(
         num_imgs = len(valid_images)
         max_slot_w = panel_w - 2 * pad_x
         total_slot_h = (FOOTER_TOP - ZONE_TOP - 2 * pad_y - slot_gap * (num_imgs - 1)) / num_imgs
-        max_img_h = max(0.7, total_slot_h - caption_h - 0.06)
+        max_img_h = max(0.7, total_slot_h - caption_h - 0.10)
 
         for i_idx, img_path in enumerate(valid_images):
             slot_top = ZONE_TOP + pad_y + i_idx * (total_slot_h + slot_gap)
@@ -441,10 +483,11 @@ def _render_bullet_card_slide(
                 width=Inches(fitted_w),
                 height=Inches(fitted_h),
             )
+            cap_y = min(img_y + fitted_h + 0.08, slot_top + total_slot_h - caption_h)
             _add_textbox(
                 slide,
                 split_x + pad_x,
-                slot_top + max_img_h + 0.05,
+                cap_y,
                 max_slot_w,
                 caption_h,
                 _friendly_image_caption(img_path, i_idx + 1, heading),
@@ -470,7 +513,7 @@ def _render_bullet_card_slide(
         heading,
         font_size=title_pt,
         bold=True,
-        color=NAVY_HEADING,
+        color=t_dark,
         font_name=FONT_HEADING,
         valign=MSO_ANCHOR.MIDDLE,
     )
@@ -754,7 +797,7 @@ def compile_lecture_pptx(
         use_agenda = False if include_agenda is None else include_agenda
         use_dividers = False if include_unit_dividers is None else include_unit_dividers
         use_summary = True if include_summary is None else include_summary
-        bullet_cap = max_bullets_per_slide or 6
+        bullet_cap = max_bullets_per_slide or 4
     elif preset == "lab_briefing":
         use_agenda = False if include_agenda is None else include_agenda
         use_dividers = False if include_unit_dividers is None else include_unit_dividers
@@ -793,16 +836,22 @@ def compile_lecture_pptx(
     )
 
     # ------------------------------------------------------------------
-    # 1. Full-Bleed Cover Slide (1 Logo + Learning Focus Title + Professor + Today's Date)
+    # 1. Full-Bleed Cover Slide (Shared Grammar + Mode Background & Accent)
     # ------------------------------------------------------------------
     title_slide = prs.slides.add_slide(blank_layout)
-    _add_gradient_bg(title_slide, NAVY_GRAD_START, NAVY_GRAD_END, angle=30.0)
+    _add_gradient_bg(
+        title_slide,
+        theme["cover_grad_start"],
+        theme["cover_grad_end"],
+        angle=30.0,
+    )
     _add_rect(title_slide, 0, 0, 0.22, SLIDE_HEIGHT_IN, t_primary)
     _add_rect(title_slide, 0.22, 0, 0.04, SLIDE_HEIGHT_IN, t_tint)
     _add_rect(title_slide, 0.26, 0, SLIDE_WIDTH_IN - 0.26, 0.09, t_primary)
 
     today_display = (lecture_date or "").strip() or datetime.now().strftime("%d %B %Y")
     content_x = 0.88
+    cover_meta_accent = theme["cover_meta_accent"]
 
     # Top row: Single seamless college logo + Institution / Course badge
     if logo_path and logo_path.exists():
@@ -820,7 +869,7 @@ def compile_lecture_pptx(
         inst_name.upper(),
         font_size=13,
         bold=True,
-        color=MINT_TEXT_LIGHT,
+        color=cover_meta_accent,
         font_name=FONT_HEADING,
     )
     _add_textbox(
@@ -861,8 +910,18 @@ def compile_lecture_pptx(
         valign=MSO_ANCHOR.MIDDLE,
     )
 
-    # Full-page "What We Will Learn" panel filling the lower half cleanly above the footer bar
-    _add_rect(title_slide, content_x, 3.55, 11.6, 2.52, RGBColor(15, 38, 72), line_color=RGBColor(59, 130, 246), line_pt=0.8, rounded=True)
+    # Full-page rounded callout card ("POINTS WE WILL LEARN..." or mode-matched equivalent)
+    _add_rect(
+        title_slide,
+        content_x,
+        3.55,
+        11.6,
+        2.52,
+        theme["cover_card_bg"],
+        line_color=theme["cover_card_border"],
+        line_pt=0.8,
+        rounded=True,
+    )
     _add_rect(title_slide, content_x, 3.55, 0.09, 2.52, t_primary)
     _add_textbox(
         title_slide,
@@ -870,10 +929,10 @@ def compile_lecture_pptx(
         3.68,
         11.0,
         0.34,
-        "POINTS WE WILL LEARN IN THIS PRESENTATION",
+        theme["cover_card_heading"],
         font_size=11,
         bold=True,
-        color=MINT_TEXT_LIGHT,
+        color=cover_meta_accent,
         font_name=FONT_HEADING,
     )
 
@@ -904,14 +963,14 @@ def compile_lecture_pptx(
             color=SLATE_LIGHT,
         )
 
-    # Full-bleed bottom metadata bar: Professor Name + Today's Date
-    _add_rect(title_slide, 0.26, 6.28, SLIDE_WIDTH_IN - 0.26, 1.22, NAVY_DARK_BAR)
-    _add_rect(title_slide, 0.26, 6.28, SLIDE_WIDTH_IN - 0.26, 0.03, EMERALD_BRIGHT)
+    # Full-bleed bottom metadata band: Professor left | Date + Mode label right
+    _add_rect(title_slide, 0.26, 6.28, SLIDE_WIDTH_IN - 0.26, 1.22, theme["cover_bar_bg"])
+    _add_rect(title_slide, 0.26, 6.28, SLIDE_WIDTH_IN - 0.26, 0.03, theme["cover_bar_rule"])
     _add_textbox(
         title_slide,
         content_x,
         6.46,
-        7.0,
+        6.8,
         0.40,
         f"Professor: {faculty_name}",
         font_size=17,
@@ -920,15 +979,16 @@ def compile_lecture_pptx(
     )
     _add_textbox(
         title_slide,
-        7.9,
+        7.55,
         6.46,
-        4.58,
+        4.93,
         0.40,
-        f"Date: {today_display}",
-        font_size=17,
+        f"Date: {today_display}  •  {preset_badges[preset]}",
+        font_size=15,
         bold=True,
-        color=MINT_TEXT_LIGHT,
+        color=cover_meta_accent,
         align=PP_ALIGN.RIGHT,
+        valign=MSO_ANCHOR.MIDDLE,
     )
     _add_textbox(
         title_slide,
@@ -936,7 +996,7 @@ def compile_lecture_pptx(
         6.94,
         11.6,
         0.34,
-        f"{department}  |  {course_code}  |  {preset_badges[preset]}",
+        f"{department}  |  {course_code}",
         font_size=FOOTER_PT,
         color=SLATE_LIGHT,
     )
@@ -1039,134 +1099,124 @@ def compile_lecture_pptx(
             footer_slides.append((slide, primary_topic_label, False))
 
     # ------------------------------------------------------------------
-    # 3. Preset-Specific Content Pipeline
+    # 3. Shared Content Pipeline Across All Modes (Mode-Specific Accents & Density)
     # ------------------------------------------------------------------
-    if preset == "revision":
-        pairs = _chunk_list(all_subpoints, 2)
-        for p_idx, pair in enumerate(pairs):
-            rev_slide = _render_revision_pair_slide(
-                prs=prs,
-                blank_layout=blank_layout,
-                logo_path=logo_path,
-                institution_name=inst_name,
-                breadcrumb=f"{course_code}  •  Revision Brief  •  {primary_topic_label}",
-                pair=pair,
-                pair_idx=p_idx,
-                total_pairs=len(pairs),
-                theme=theme,
+    for unit in selected_units:
+        topics = unit.get("topics", [])
+        if not topics:
+            continue
+        unit_num = unit.get("unit_number", 1)
+        unit_title = unit.get("title", "Unit")
+
+        if use_dividers:
+            div_slide = prs.slides.add_slide(blank_layout)
+            _add_gradient_bg(div_slide, theme["cover_grad_start"], theme["cover_grad_end"], angle=25.0)
+            _add_rect(div_slide, 0, 0, 0.16, SLIDE_HEIGHT_IN, t_primary)
+            _place_logo_seamless(div_slide, logo_path, SLIDE_WIDTH_IN - MARGIN_X - 0.72, 0.45, 0.72, 0.72)
+
+            _add_rect(div_slide, 1.05, 1.95, 1.75, 0.42, t_tint, line_color=t_primary, rounded=True)
+            _add_textbox(
+                div_slide,
+                1.05,
+                1.97,
+                1.75,
+                0.38,
+                f"UNIT {unit_num}",
+                font_size=12,
+                bold=True,
+                color=t_dark,
+                align=PP_ALIGN.CENTER,
+                valign=MSO_ANCHOR.MIDDLE,
             )
-            footer_slides.append((rev_slide, pair[0]["topic"].get("title", primary_topic_label), False))
-    else:
-        for unit in selected_units:
-            topics = unit.get("topics", [])
-            if not topics:
-                continue
-            unit_num = unit.get("unit_number", 1)
-            unit_title = unit.get("title", "Unit")
+            _add_textbox(
+                div_slide,
+                1.05,
+                2.60,
+                11.2,
+                1.35,
+                unit_title,
+                font_size=TITLE_PT_SECTION,
+                bold=True,
+                color=CARD_WHITE,
+                font_name=FONT_HEADING,
+            )
+            topic_names = "  •  ".join(t.get("title", "") for t in topics[:4])
+            if len(topics) > 4:
+                topic_names += f"  (+{len(topics) - 4} more)"
+            _add_textbox(
+                div_slide,
+                1.05,
+                4.15,
+                11.2,
+                0.9,
+                f"Covered Topics ({len(topics)}): {topic_names}",
+                font_size=16,
+                color=SLATE_LIGHT,
+            )
+            _set_speaker_notes(div_slide, f"Unit {unit_num}: {unit_title}\nTopics: {topic_names}")
+            footer_slides.append((div_slide, topics[0].get("title", unit_title), True))
 
-            if use_dividers:
-                # Full-bleed executive navy gradient section divider with subtle preset accent
-                div_slide = prs.slides.add_slide(blank_layout)
-                _add_gradient_bg(div_slide, NAVY_GRAD_START, NAVY_GRAD_END, angle=25.0)
-                _add_rect(div_slide, 0, 0, 0.16, SLIDE_HEIGHT_IN, t_primary)
-                _place_logo_seamless(div_slide, logo_path, SLIDE_WIDTH_IN - MARGIN_X - 0.72, 0.45, 0.72, 0.72)
+        for topic in topics:
+            topic_title = topic.get("title", "Topic")
+            objective = (topic.get("learning_objective") or "").strip()
 
-                _add_rect(div_slide, 1.05, 1.95, 1.75, 0.42, t_tint, line_color=t_primary, rounded=True)
-                _add_textbox(
-                    div_slide,
-                    1.05,
-                    1.97,
-                    1.75,
-                    0.38,
-                    f"UNIT {unit_num}",
-                    font_size=12,
-                    bold=True,
-                    color=t_dark,
-                    align=PP_ALIGN.CENTER,
-                    valign=MSO_ANCHOR.MIDDLE,
+            for sp in topic.get("subpoints", []):
+                raw_bullets = sp.get("bullets") or ([sp["text"]] if sp.get("text") else [])
+                formula_or_note = (sp.get("formula_or_note") or "").strip()
+                show_callout = bool(formula_or_note) and include_details
+                slide_heading = (sp.get("slide_title") or sp.get("label") or topic_title).strip()
+                sp_label = (sp.get("label") or "").strip()
+                sp_images = [Path(p) for p in sp.get("image_paths", []) if Path(p).exists()]
+
+                bullet_pages, was_truncated = _paginate_bullets(
+                    raw_bullets,
+                    max_bullets_per_slide=bullet_cap,
+                    has_callout=show_callout,
+                    chars_per_line=56 if sp_images else CHARS_PER_LINE,
                 )
-                _add_textbox(
-                    div_slide,
-                    1.05,
-                    2.60,
-                    11.2,
-                    1.35,
-                    unit_title,
-                    font_size=TITLE_PT_SECTION,
-                    bold=True,
-                    color=CARD_WHITE,
-                    font_name=FONT_HEADING,
+
+                note_parts = [f"Topic: {topic_title} ({preset_badges[preset]})"]
+                if objective:
+                    note_parts.append(f"Learning Objective: {objective}")
+                if formula_or_note:
+                    note_parts.append(f"Formula / Reference Note: {formula_or_note}")
+                if was_truncated:
+                    note_parts.append("Full Bullet Reference:\n" + "\n".join(f"- {b}" for b in raw_bullets))
+                full_speaker_note = "\n\n".join(note_parts)
+
+                step_tag = "STEP" if preset == "lab_briefing" else ("R" if preset == "revision" else "")
+                callout_lbl = (
+                    "Formula / Reference"
+                    if ("=" in formula_or_note and preset != "lab_briefing")
+                    else theme["callout_heading"]
                 )
-                topic_names = "  •  ".join(t.get("title", "") for t in topics[:4])
-                if len(topics) > 4:
-                    topic_names += f"  (+{len(topics) - 4} more)"
-                _add_textbox(
-                    div_slide,
-                    1.05,
-                    4.15,
-                    11.2,
-                    0.9,
-                    f"Covered Topics ({len(topics)}): {topic_names}",
-                    font_size=16,
-                    color=SLATE_LIGHT,
-                )
-                _set_speaker_notes(div_slide, f"Unit {unit_num}: {unit_title}\nTopics: {topic_names}")
-                footer_slides.append((div_slide, topics[0].get("title", unit_title), True))
 
-            for topic in topics:
-                topic_title = topic.get("title", "Topic")
-                objective = (topic.get("learning_objective") or "").strip()
+                running_idx = 1
+                for page_idx, b_chunk in enumerate(bullet_pages):
+                    is_last_page = page_idx == len(bullet_pages) - 1
+                    heading = slide_heading
+                    if len(bullet_pages) > 1:
+                        heading += f" (cont. {page_idx + 1}/{len(bullet_pages)})"
 
-                for sp in topic.get("subpoints", []):
-                    raw_bullets = sp.get("bullets") or ([sp["text"]] if sp.get("text") else [])
-                    formula_or_note = (sp.get("formula_or_note") or "").strip()
-                    show_callout = bool(formula_or_note) and include_details
-                    slide_heading = (sp.get("slide_title") or sp.get("label") or topic_title).strip()
-                    sp_label = (sp.get("label") or "").strip()
-                    sp_images = [Path(p) for p in sp.get("image_paths", []) if Path(p).exists()]
-
-                    bullet_pages, was_truncated = _paginate_bullets(
-                        raw_bullets,
-                        max_bullets_per_slide=bullet_cap,
-                        has_callout=show_callout,
-                        chars_per_line=56 if sp_images else CHARS_PER_LINE,
+                    slide = _render_bullet_card_slide(
+                        prs=prs,
+                        blank_layout=blank_layout,
+                        logo_path=logo_path,
+                        institution_name=inst_name,
+                        breadcrumb=f"{course_code}  •  Unit {unit_num}: {unit_title}  •  {preset_badges[preset]}",
+                        heading=heading,
+                        badge_label=sp_label,
+                        bullets=b_chunk,
+                        start_index=running_idx,
+                        callout_title=callout_lbl,
+                        callout_text=formula_or_note if (show_callout and is_last_page) else "",
+                        speaker_notes=full_speaker_note,
+                        image_paths=sp_images if page_idx == 0 else None,
+                        step_prefix=step_tag,
+                        theme=theme,
                     )
-
-                    note_parts = [f"Topic: {topic_title} ({preset_badges[preset]})"]
-                    if objective:
-                        note_parts.append(f"Learning Objective: {objective}")
-                    if formula_or_note:
-                        note_parts.append(f"Formula / Reference Note: {formula_or_note}")
-                    if was_truncated:
-                        note_parts.append("Full Bullet Reference:\n" + "\n".join(f"- {b}" for b in raw_bullets))
-                    full_speaker_note = "\n\n".join(note_parts)
-
-                    running_idx = 1
-                    for page_idx, b_chunk in enumerate(bullet_pages):
-                        is_last_page = page_idx == len(bullet_pages) - 1
-                        heading = slide_heading
-                        if len(bullet_pages) > 1:
-                            heading += f" (cont. {page_idx + 1}/{len(bullet_pages)})"
-
-                        slide = _render_bullet_card_slide(
-                            prs=prs,
-                            blank_layout=blank_layout,
-                            logo_path=logo_path,
-                            institution_name=inst_name,
-                            breadcrumb=f"{course_code}  •  Unit {unit_num}: {unit_title}  •  {topic_title}",
-                            heading=heading,
-                            badge_label=sp_label,
-                            bullets=b_chunk,
-                            start_index=running_idx,
-                            callout_title="Lab Check / Formula" if preset == "lab_briefing" else ("Formula / Reference" if "=" in formula_or_note else "Key Takeaway"),
-                            callout_text=formula_or_note if (show_callout and is_last_page) else "",
-                            speaker_notes=full_speaker_note,
-                            image_paths=sp_images if page_idx == 0 else None,
-                            step_prefix="STEP" if preset == "lab_briefing" else "",
-                            theme=theme,
-                        )
-                        running_idx += len(b_chunk)
-                        footer_slides.append((slide, topic_title, False))
+                    running_idx += len(b_chunk)
+                    footer_slides.append((slide, topic_title, False))
 
     # ------------------------------------------------------------------
     # 4. Optional Custom Bullets Slides
@@ -1228,7 +1278,14 @@ def compile_lecture_pptx(
             "lab_briefing": "Lab Milestones to Verify",
         }[preset]
 
-        _add_content_chrome(sum_slide, logo_path, inst_name, f"{course_code} — {course_title}  |  {closing_bc}", accent_color=t_primary)
+        _add_content_chrome(
+            sum_slide,
+            logo_path,
+            inst_name,
+            f"{course_code} — {course_title}  |  {closing_bc}",
+            accent_color=t_primary,
+            theme=theme,
+        )
 
         # Full-height right preset-tinted pane
         split_x = 8.15
@@ -1244,7 +1301,7 @@ def compile_lecture_pptx(
             closing_heading,
             font_size=TITLE_PT_SLIDE,
             bold=True,
-            color=NAVY_HEADING,
+            color=t_dark,
             font_name=FONT_HEADING,
             valign=MSO_ANCHOR.MIDDLE,
         )
@@ -1259,7 +1316,7 @@ def compile_lecture_pptx(
             left_card_title,
             font_size=16,
             bold=True,
-            color=ROYAL_BLUE,
+            color=t_primary,
         )
 
         topic_box = sum_slide.shapes.add_textbox(Inches(MARGIN_X), Inches(2.12), Inches(split_x - MARGIN_X - 0.35), Inches(4.65))
@@ -1317,7 +1374,7 @@ def compile_lecture_pptx(
             4.90,
             notes_text,
             font_size=BODY_PT_COMPACT,
-            color=NAVY_HEADING,
+            color=t_dark,
         )
         _set_speaker_notes(
             sum_slide,
@@ -1325,7 +1382,7 @@ def compile_lecture_pptx(
         )
         footer_slides.append((sum_slide, primary_topic_label, False))
 
-    # Slim 11pt locked footer across every content slide
+    # Slim 11pt locked footer across every content & closing slide
     total_slides = len(prs.slides)
     for idx, slide in enumerate(prs.slides, start=1):
         for target_slide, slide_topic, is_dark in footer_slides:
@@ -1339,6 +1396,7 @@ def compile_lecture_pptx(
                     topic_label=slide_topic,
                     faculty_name=faculty_name,
                     dark_bg=is_dark,
+                    num_color=t_dark,
                 )
                 break
 
