@@ -40,6 +40,7 @@ HEADER_H = 0.74
 HEADER_RULE_H = 0.04
 ZONE_TOP = HEADER_H + HEADER_RULE_H            # 0.78 inches
 FOOTER_TOP = 7.02
+DEFAULT_CREST_PATH = Path(__file__).resolve().parent.parent / "assets" / "college_crest.png"
 
 FONT_HEADING = "Calibri"
 FONT_BODY = "Calibri"
@@ -453,8 +454,10 @@ def _add_content_chrome(
     accent_color: RGBColor = ROYAL_BLUE,
     theme: dict[str, Any] | None = None,
     chapter_label: str = "",
+    logo_box_w: float = 2.40,
+    logo_box_h: float = 1.78,
 ) -> None:
-    """Airy editorial canvas matching reference screenshot: left vertical stripe, top rule, seamless inst/chapter + top-right logo."""
+    """Airy editorial canvas matching reference screenshot: left vertical stripe, top rule, seamless inst/chapter + big top-right crest."""
     t = theme or PRESET_THEMES["lecture"]
     canvas_bg = t["canvas_bg"]
     left_bar = t.get("left_bar", t["dark_heading"])
@@ -467,14 +470,14 @@ def _add_content_chrome(
     _add_rect(slide, 0, 0, 0.18, SLIDE_HEIGHT_IN, left_bar)
     _add_rect(slide, 0.18, 0, SLIDE_WIDTH_IN - 0.18, 0.08, top_bar)
 
-    # Consistent background-removed institutional logo in the exact top-right corner of every slide (large & legible)
+    # Prominent background-removed college crest in the top-right corner of remaining slides
     logo_rect = _place_logo_seamless(
         slide,
         logo_path,
-        SLIDE_WIDTH_IN - MARGIN_X - 3.20,
-        0.16,
-        3.20,
-        0.88,
+        SLIDE_WIDTH_IN - MARGIN_X - logo_box_w,
+        0.12,
+        logo_box_w,
+        logo_box_h,
         align_right=True,
     )
     inst_right = (logo_rect[0] - 0.25) if logo_rect else (SLIDE_WIDTH_IN - MARGIN_X)
@@ -662,6 +665,7 @@ def _render_bullet_card_slide(
     step_prefix: str = "",
     theme: dict[str, Any] | None = None,
     chapter_label: str = "",
+    logo_box_h: float = 1.78,
 ) -> Any:
     """Airy 2-column editorial content slide matching reference screenshot: open top inst+logo, center hairline, non-overlapping diagram & callout."""
     t = theme or PRESET_THEMES["lecture"]
@@ -680,6 +684,7 @@ def _render_bullet_card_slide(
         accent_color=t_primary,
         theme=t,
         chapter_label=chapter_label,
+        logo_box_h=logo_box_h,
     )
 
     valid_images = [Path(p) for p in (image_paths or []) if Path(p).exists()][:2]
@@ -691,7 +696,7 @@ def _render_bullet_card_slide(
         slide,
         0.65,
         0.92,
-        10.05,
+        9.95,
         0.64,
         heading,
         font_size=title_pt,
@@ -1086,12 +1091,20 @@ def compile_lecture_pptx(
     custom_notes: str = "",
     custom_bullets: list[str] | None = None,
     include_slide_jumps: bool = False,
+    crest_logo_path: Path | None = None,
 ) -> BytesIO:
     """Compile selected sub-points + optional custom bullets into a full-bleed executive 16:9 .pptx stream."""
     prs = Presentation()
     prs.slide_width = SLIDE_WIDTH
     prs.slide_height = SLIDE_HEIGHT
     blank_layout = prs.slide_layouts[6]
+
+    remaining_logo_path = (
+        crest_logo_path
+        if (crest_logo_path and crest_logo_path.exists())
+        else (DEFAULT_CREST_PATH if DEFAULT_CREST_PATH.exists() else logo_path)
+    )
+    remaining_logo_h = 1.44 if include_slide_jumps else 1.78
 
     diag = resolve_preset_diagnostics(deck_preset)
     preset = diag["normalized_preset"]
@@ -1562,11 +1575,13 @@ def compile_lecture_pptx(
             slide = prs.slides.add_slide(blank_layout)
             _add_content_chrome(
                 slide,
-                logo_path,
+                remaining_logo_path,
                 inst_name,
                 department,
                 accent_color=t_primary,
                 theme=theme,
+                chapter_label=chapter_name,
+                logo_box_h=1.40,
             )
 
             title_suffix = f" ({chunk_idx + 1}/{len(agenda_chunks)})" if len(agenda_chunks) > 1 else ""
@@ -1574,7 +1589,7 @@ def compile_lecture_pptx(
                 slide,
                 0.65,
                 1.02,
-                CONTENT_WIDTH - 0.10,
+                9.95,
                 0.56,
                 f"Lecture Agenda & Covered Concepts{title_suffix}",
                 font_size=TITLE_PT_SLIDE,
@@ -1703,7 +1718,7 @@ def compile_lecture_pptx(
             div_slide = _render_bullet_card_slide(
                 prs=prs,
                 blank_layout=blank_layout,
-                logo_path=logo_path,
+                logo_path=remaining_logo_path,
                 institution_name=inst_name,
                 department=department,
                 subtitle_meta=f"{faculty_name}  |  Chapter Overview",
@@ -1718,6 +1733,7 @@ def compile_lecture_pptx(
                 image_paths=section_imgs if section_imgs else None,
                 theme=theme,
                 chapter_label=chapter_name,
+                logo_box_h=remaining_logo_h,
             )
             footer_slides.append((div_slide, chapter_name, False))
 
@@ -1766,7 +1782,7 @@ def compile_lecture_pptx(
                     slide = _render_bullet_card_slide(
                         prs=prs,
                         blank_layout=blank_layout,
-                        logo_path=logo_path,
+                        logo_path=remaining_logo_path,
                         institution_name=inst_name,
                         department=department,
                         subtitle_meta=f"{faculty_name}  |  {preset_badges[preset].title()}",
@@ -1782,6 +1798,7 @@ def compile_lecture_pptx(
                         step_prefix=step_tag,
                         theme=theme,
                         chapter_label=chapter_name,
+                        logo_box_h=remaining_logo_h,
                     )
                     running_idx += len(b_chunk)
                     footer_slides.append((slide, topic_title, False))
@@ -1809,7 +1826,7 @@ def compile_lecture_pptx(
             slide = _render_bullet_card_slide(
                 prs=prs,
                 blank_layout=blank_layout,
-                logo_path=logo_path,
+                logo_path=remaining_logo_path,
                 institution_name=inst_name,
                 department=department,
                 subtitle_meta=f"{faculty_name}  |  {preset_badges[preset].title()}",
@@ -1824,6 +1841,7 @@ def compile_lecture_pptx(
                 step_prefix="STEP" if preset == "practical" else "",
                 theme=theme,
                 chapter_label=chapter_name,
+                logo_box_h=remaining_logo_h,
             )
             running_idx += len(b_chunk)
             footer_slides.append((slide, primary_topic_label, False))
@@ -1851,19 +1869,20 @@ def compile_lecture_pptx(
 
         _add_content_chrome(
             sum_slide,
-            logo_path,
+            remaining_logo_path,
             inst_name,
             department,
             accent_color=t_primary,
             theme=theme,
             chapter_label=chapter_name,
+            logo_box_h=remaining_logo_h,
         )
 
         _add_textbox(
             sum_slide,
             0.65,
             0.94,
-            10.05,
+            9.95,
             0.64,
             closing_heading,
             font_size=TITLE_PT_SLIDE,
