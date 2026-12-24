@@ -15,7 +15,7 @@
         </div>
         <div>
           <h1 class="brand-title" id="nav-inst-name">Admin — Brand &amp; Syllabus Bank</h1>
-          <p class="brand-subtitle">Manage Locked College Branding, Courses, Units &amp; Topics</p>
+          <p class="brand-subtitle">Manage Locked College Branding, Courses, Units &amp; Sub-point Slides</p>
         </div>
       </div>
 
@@ -66,11 +66,11 @@
                 <input type="text" id="inst-name" required />
               </div>
               <div class="field">
-                <label for="inst-dept">Department</label>
+                <label for="inst-dept">Default Department</label>
                 <input type="text" id="inst-dept" />
               </div>
               <div class="field">
-                <label for="inst-footer">Slide Footer Text</label>
+                <label for="inst-footer">Default Footer Text</label>
                 <input type="text" id="inst-footer" />
               </div>
               <div class="form-row">
@@ -108,7 +108,6 @@
             <button type="button" class="btn btn-accent btn-sm" id="btn-toggle-new-course">+ Add Course</button>
           </div>
           <div class="card-body">
-            <!-- Add Course Drawer -->
             <form id="new-course-form" style="display:none;background:#F8FAFC;border:1px solid var(--border);padding:0.9rem;border-radius:8px;margin-bottom:1rem;">
               <div class="form-row">
                 <div class="field" style="margin-bottom:0;">
@@ -123,6 +122,14 @@
               <div class="field">
                 <label for="new-course-title">Course Title</label>
                 <input type="text" id="new-course-title" placeholder="e.g., Distributed Systems" required />
+              </div>
+              <div class="field">
+                <label for="new-course-dept">Department</label>
+                <input type="text" id="new-course-dept" placeholder="e.g., Department of Computer Science & Engineering" />
+              </div>
+              <div class="field">
+                <label for="new-course-footer">Course Footer Text</label>
+                <input type="text" id="new-course-footer" placeholder="e.g., CS505 | Distributed Systems — Apex Institute" />
               </div>
               <div style="display:flex;gap:0.5rem;">
                 <button type="submit" class="btn btn-primary btn-sm">Create Course</button>
@@ -147,7 +154,6 @@
               <button type="button" class="btn btn-danger btn-sm" id="btn-delete-course">Delete Selected Course</button>
             </div>
 
-            <!-- Add Unit Drawer -->
             <form id="new-unit-form" style="display:none;background:#F8FAFC;border:1px solid var(--border);padding:0.9rem;border-radius:8px;margin-top:0.9rem;">
               <div class="form-row">
                 <div class="field" style="margin-bottom:0;">
@@ -188,7 +194,7 @@
 
               <div class="field">
                 <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:0.4rem;">
-                  <label style="margin:0;">Checkbox Sub-points</label>
+                  <label style="margin:0;">Selectable Sub-points (1 Slide per Sub-point)</label>
                   <button type="button" class="btn btn-outline btn-sm" id="btn-add-subpoint">+ Add Sub-point</button>
                 </div>
                 <div id="subpoint-editor-list"></div>
@@ -246,6 +252,8 @@
       newCourseCode: document.getElementById("new-course-code"),
       newCourseTitle: document.getElementById("new-course-title"),
       newCourseSemester: document.getElementById("new-course-semester"),
+      newCourseDept: document.getElementById("new-course-dept"),
+      newCourseFooter: document.getElementById("new-course-footer"),
       newUnitForm: document.getElementById("new-unit-form"),
       btnToggleNewUnit: document.getElementById("btn-toggle-new-unit"),
       btnCancelUnit: document.getElementById("btn-cancel-unit"),
@@ -321,7 +329,7 @@
       courses.forEach((c) => {
         const opt = document.createElement("option");
         opt.value = c.id;
-        opt.textContent = `${c.code} — ${c.title}`;
+        opt.textContent = `${c.course_code || c.code} — ${c.title}`;
         el.courseSelect.appendChild(opt);
       });
 
@@ -349,14 +357,26 @@
       renderTopicsList();
     }
 
-    function addSubpointRow(sp = { id: "", text: "", detail: "" }) {
+    function addSubpointRow(sp = { id: "", label: "", slide_title: "", bullets: [], formula_or_note: "", default_selected: false }) {
       const row = document.createElement("div");
       row.className = "subpoint-editor-row";
+      row.style.gridTemplateColumns = "1fr";
       row.dataset.spId = sp.id || "";
+      const bulletsText = (sp.bullets || []).join("\n");
       row.innerHTML = `
-        <input type="text" class="sp-text" placeholder="Sub-point headline (required)" value="${escapeHtml(sp.text)}" required />
-        <input type="text" class="sp-detail" placeholder="Supporting explanation (optional)" value="${escapeHtml(sp.detail)}" />
-        <button type="button" class="btn btn-danger btn-sm btn-remove-sp">Remove</button>
+        <div class="form-row" style="margin-bottom:0.45rem;">
+          <input type="text" class="sp-label" placeholder="Short checkbox label (e.g., Cost Function & Intuition)" value="${escapeHtml(sp.label)}" required />
+          <input type="text" class="sp-slide-title" placeholder="Exact Slide Title to render" value="${escapeHtml(sp.slide_title)}" required />
+        </div>
+        <textarea class="sp-bullets" rows="3" placeholder="3 to 5 concise bullets (one bullet per line)" required>${escapeHtml(bulletsText)}</textarea>
+        <div style="display:flex;gap:0.65rem;align-items:center;margin-top:0.45rem;flex-wrap:wrap;">
+          <input type="text" class="sp-formula" style="flex:1;min-width:220px;" placeholder="Optional equation or speaker note" value="${escapeHtml(sp.formula_or_note)}" />
+          <label style="display:inline-flex;align-items:center;gap:0.35rem;font-size:0.82rem;font-weight:600;cursor:pointer;">
+            <input type="checkbox" class="sp-default" ${sp.default_selected ? "checked" : ""} />
+            Default Selected
+          </label>
+          <button type="button" class="btn btn-danger btn-sm btn-remove-sp">Remove</button>
+        </div>
       `;
       row.querySelector(".btn-remove-sp").addEventListener("click", () => {
         if (el.subpointEditorList.children.length > 1) {
@@ -374,7 +394,6 @@
       el.topicTitle.value = "";
       el.topicObjective.value = "";
       el.subpointEditorList.innerHTML = "";
-      addSubpointRow();
       addSubpointRow();
     }
 
@@ -415,7 +434,7 @@
             <div>
               <strong>${escapeHtml(t.title)}</strong>
               <div class="muted">${escapeHtml(t.learning_objective || "No learning objective set.")}</div>
-              <div class="muted" style="margin-top:0.25rem;">${(t.subpoints || []).length} sub-point(s)</div>
+              <div class="muted" style="margin-top:0.25rem;">${(t.subpoints || []).map((s) => escapeHtml(s.label)).join(" • ")}</div>
             </div>
             <div style="display:flex;gap:0.4rem;flex-shrink:0;">
               <button type="button" class="btn btn-outline btn-sm btn-edit-topic" data-topic-id="${t.id}">Edit</button>
@@ -456,7 +475,6 @@
       populateSelectors();
     }
 
-    // Logo Upload via FileReader + JSON base64 (zero python-multipart needed)
     el.btnUploadLogo.addEventListener("click", () => {
       const file = el.logoFileInput.files?.[0];
       if (!file) {
@@ -541,9 +559,11 @@
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          code: el.newCourseCode.value.trim(),
+          course_code: el.newCourseCode.value.trim(),
           title: el.newCourseTitle.value.trim(),
           semester: el.newCourseSemester.value.trim(),
+          department: el.newCourseDept.value.trim(),
+          footer_text: el.newCourseFooter.value.trim(),
         }),
       });
       if (res.ok) {
@@ -553,7 +573,7 @@
         el.newCourseForm.reset();
         el.newCourseForm.style.display = "none";
         await loadBank();
-        showBanner(el.courseStatus, `Created course ${created.code}. Now add a unit.`);
+        showBanner(el.courseStatus, `Created course ${created.course_code}. Now add a unit.`);
       }
     });
 
@@ -621,13 +641,19 @@
       const subpoints = Array.from(el.subpointEditorList.querySelectorAll(".subpoint-editor-row"))
         .map((row) => ({
           id: row.dataset.spId || null,
-          text: row.querySelector(".sp-text").value.trim(),
-          detail: row.querySelector(".sp-detail").value.trim(),
+          label: row.querySelector(".sp-label").value.trim(),
+          slide_title: row.querySelector(".sp-slide-title").value.trim(),
+          bullets: row.querySelector(".sp-bullets").value
+            .split(/\r?\n/)
+            .map((line) => line.trim())
+            .filter(Boolean),
+          formula_or_note: row.querySelector(".sp-formula").value.trim(),
+          default_selected: row.querySelector(".sp-default").checked,
         }))
-        .filter((sp) => sp.text.length > 0);
+        .filter((sp) => sp.label.length > 0 && sp.bullets.length > 0);
 
       if (!subpoints.length) {
-        showBanner(el.topicStatus, "Add at least one sub-point.", true);
+        showBanner(el.topicStatus, "Add at least one sub-point with a label and bullets.", true);
         return;
       }
 

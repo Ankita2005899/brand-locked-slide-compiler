@@ -46,17 +46,19 @@
                 <select id="course-select"></select>
               </div>
               <div class="field" style="margin-bottom:0;">
-                <label for="filter-input">Filter Topics / Sub-points</label>
-                <input type="text" id="filter-input" placeholder="Search keyword (e.g., Dijkstra, LRU, Gradient)..." />
+                <label for="filter-input">Filter Sub-points / Topics</label>
+                <input type="text" id="filter-input" placeholder="Search keyword (e.g., Cost Function, AVL, Dijkstra)..." />
               </div>
             </div>
+            <div class="muted" id="course-dept-line" style="margin-top:0.6rem;"></div>
           </div>
         </div>
 
         <div class="card">
           <div class="card-header">
-            <h2>2. Pick Lecture Topics &amp; Sub-points</h2>
+            <h2>2. Pick Lecture Slide Sub-points</h2>
             <div class="toolbar-group">
+              <button type="button" class="btn btn-outline btn-sm" id="btn-defaults">Defaults</button>
               <button type="button" class="btn btn-outline btn-sm" id="btn-select-all">Select All</button>
               <button type="button" class="btn btn-outline btn-sm" id="btn-clear-all">Clear All</button>
             </div>
@@ -81,7 +83,7 @@
                 <div>
                   <div class="preview-inst" id="preview-inst">INSTITUTION</div>
                   <div class="preview-title" id="preview-title">Lecture Title</div>
-                  <div class="muted" style="color:rgba(255,255,255,0.75);font-size:0.72rem;" id="preview-course">COURSE</div>
+                  <div class="muted" style="color:rgba(255,255,255,0.78);font-size:0.72rem;" id="preview-course">COURSE</div>
                 </div>
                 <img id="preview-logo" class="preview-logo" src="/assets/college_logo.png" alt="Logo Preview" />
               </div>
@@ -95,7 +97,7 @@
               <div style="font-size:0.8rem;font-weight:700;color:var(--brand-primary);">
                 Institutional Brand Lock Active
               </div>
-              <div class="muted" style="font-size:0.75rem;">
+              <div class="muted" id="brand-footer-preview" style="font-size:0.74rem;margin-top:0.15rem;">
                 Logo, header bar, typography, and colors are locked by Admin settings.
               </div>
               <div class="swatch-row" id="swatch-row"></div>
@@ -119,7 +121,7 @@
             <form id="compile-form">
               <div class="field">
                 <label for="lecture-title">Lecture Title</label>
-                <input type="text" id="lecture-title" required placeholder="e.g., Week 3: Graph Algorithms & Shortest Paths" />
+                <input type="text" id="lecture-title" required placeholder="e.g., Lecture 01: Supervised Regression" />
               </div>
 
               <div class="form-row">
@@ -134,11 +136,11 @@
               </div>
 
               <div class="field">
-                <label for="max-per-slide">Max Sub-points per Slide (Auto-Paginate)</label>
+                <label for="max-per-slide">Max Bullets per Sub-point Slide</label>
                 <select id="max-per-slide">
-                  <option value="3">3 per slide (Spacious)</option>
-                  <option value="4" selected>4 per slide (Balanced)</option>
-                  <option value="5">5 per slide (Compact)</option>
+                  <option value="4">4 bullets per slide (Spacious)</option>
+                  <option value="5" selected>5 bullets per slide (Standard)</option>
+                  <option value="6">6 bullets per slide (Compact)</option>
                 </select>
               </div>
 
@@ -153,7 +155,7 @@
                 </label>
                 <label class="toggle-item">
                   <input type="checkbox" id="opt-details" checked />
-                  <span>Detail Notes</span>
+                  <span>Formulas &amp; Notes</span>
                 </label>
                 <label class="toggle-item">
                   <input type="checkbox" id="opt-summary" checked />
@@ -191,11 +193,14 @@
       navInstDept: document.getElementById("nav-inst-dept"),
       courseSelect: document.getElementById("course-select"),
       courseMetaPill: document.getElementById("course-meta-pill"),
+      courseDeptLine: document.getElementById("course-dept-line"),
       filterInput: document.getElementById("filter-input"),
       syllabusTree: document.getElementById("syllabus-tree"),
+      btnDefaults: document.getElementById("btn-defaults"),
       btnSelectAll: document.getElementById("btn-select-all"),
       btnClearAll: document.getElementById("btn-clear-all"),
       swatchRow: document.getElementById("swatch-row"),
+      brandFooterPreview: document.getElementById("brand-footer-preview"),
       statTopics: document.getElementById("stat-topics"),
       statSubpoints: document.getElementById("stat-subpoints"),
       statSlides: document.getElementById("stat-slides"),
@@ -220,8 +225,7 @@
     };
 
     function setDefaultDate() {
-      const today = new Date().toISOString().slice(0, 10);
-      els.lectureDate.value = today;
+      els.lectureDate.value = new Date().toISOString().slice(0, 10);
     }
 
     function applyBranding(inst) {
@@ -258,6 +262,10 @@
       return state.bank.courses.find((c) => c.id === state.selectedCourseId) || state.bank.courses[0] || null;
     }
 
+    function getCourseCode(course) {
+      return course?.course_code || course?.code || "COURSE";
+    }
+
     function populateCourseSelect() {
       const courses = state.bank?.courses || [];
       els.courseSelect.innerHTML = "";
@@ -268,7 +276,7 @@
       courses.forEach((course) => {
         const opt = document.createElement("option");
         opt.value = course.id;
-        opt.textContent = `${course.code} — ${course.title}`;
+        opt.textContent = `${getCourseCode(course)} — ${course.title} (${course.semester || "Term"})`;
         els.courseSelect.appendChild(opt);
       });
       if (!state.selectedCourseId || !courses.some((c) => c.id === state.selectedCourseId)) {
@@ -277,16 +285,25 @@
       els.courseSelect.value = state.selectedCourseId;
     }
 
-    function preselectFirstTopic(course) {
+    function selectDefaultSubpoints(course) {
       state.selectedIds.clear();
       if (!course || !course.units?.length) return;
-      const firstTopic = course.units[0]?.topics?.[0];
-      if (firstTopic) {
-        firstTopic.subpoints.forEach((sp) => state.selectedIds.add(sp.id));
-        els.lectureTitle.value = `${course.code}: ${firstTopic.title}`;
-      } else {
-        els.lectureTitle.value = `${course.code}: ${course.title}`;
+      (course.units || []).forEach((u) =>
+        (u.topics || []).forEach((t) =>
+          (t.subpoints || []).forEach((sp) => {
+            if (sp.default_selected) state.selectedIds.add(sp.id);
+          })
+        )
+      );
+      if (state.selectedIds.size === 0) {
+        const firstTopic = course.units[0]?.topics?.[0];
+        if (firstTopic) {
+          (firstTopic.subpoints || []).forEach((sp) => state.selectedIds.add(sp.id));
+        }
       }
+      const code = getCourseCode(course);
+      const firstUnit = course.units[0];
+      els.lectureTitle.value = firstUnit ? `${code}: ${firstUnit.title}` : `${code}: ${course.title}`;
     }
 
     function renderSyllabusTree() {
@@ -294,6 +311,7 @@
       if (!course) {
         els.syllabusTree.innerHTML = `<p class="muted">No course found. Open <strong>Admin &amp; Syllabus</strong> to create one.</p>`;
         els.courseMetaPill.textContent = "0 units";
+        els.courseDeptLine.textContent = "";
         updateStats();
         return;
       }
@@ -301,6 +319,8 @@
       const unitCount = course.units?.length || 0;
       const topicCount = (course.units || []).reduce((acc, u) => acc + (u.topics?.length || 0), 0);
       els.courseMetaPill.textContent = `${course.semester || "Term"} • ${unitCount} Units • ${topicCount} Topics`;
+      els.courseDeptLine.textContent = `${course.department || state.bank?.institution?.department || ""} • Footer: ${course.footer_text || state.bank?.institution?.footer_text || ""}`;
+      els.brandFooterPreview.textContent = `Footer: ${course.footer_text || state.bank?.institution?.footer_text || "Locked Institutional Footer"}`;
 
       const query = state.filterText.trim().toLowerCase();
       let html = "";
@@ -313,8 +333,10 @@
             (topic.learning_objective || "").toLowerCase().includes(query);
           const matchSub = (topic.subpoints || []).some(
             (sp) =>
-              sp.text.toLowerCase().includes(query) ||
-              (sp.detail || "").toLowerCase().includes(query)
+              (sp.label || "").toLowerCase().includes(query) ||
+              (sp.slide_title || "").toLowerCase().includes(query) ||
+              (sp.formula_or_note || "").toLowerCase().includes(query) ||
+              (sp.bullets || []).some((b) => b.toLowerCase().includes(query))
           );
           return matchTopic || matchSub;
         });
@@ -360,12 +382,28 @@
                 ${(topic.subpoints || [])
                   .map((sp) => {
                     const checked = state.selectedIds.has(sp.id);
+                    const bullets = sp.bullets || [];
                     return `
                       <label class="subpoint-item ${checked ? "selected" : ""}">
                         <input type="checkbox" class="subpoint-checkbox" data-sp-id="${sp.id}" ${checked ? "checked" : ""} />
-                        <div>
-                          <div class="subpoint-text">${escapeHtml(sp.text)}</div>
-                          ${sp.detail ? `<div class="subpoint-detail">${escapeHtml(sp.detail)}</div>` : ""}
+                        <div style="width:100%;">
+                          <div style="display:flex;justify-content:space-between;gap:0.5rem;align-items:center;flex-wrap:wrap;">
+                            <span class="subpoint-text">${escapeHtml(sp.label || sp.slide_title)}</span>
+                            <span class="muted" style="font-size:0.74rem;">${bullets.length} bullets${sp.default_selected ? " • Default" : ""}</span>
+                          </div>
+                          <div class="subpoint-detail"><strong>Slide:</strong> ${escapeHtml(sp.slide_title || "")}</div>
+                          ${
+                            bullets.length
+                              ? `<ul style="margin:0.3rem 0 0.25rem 1.1rem;padding:0;font-size:0.78rem;color:var(--muted);">
+                                  ${bullets.map((b) => `<li>${escapeHtml(b)}</li>`).join("")}
+                                 </ul>`
+                              : ""
+                          }
+                          ${
+                            sp.formula_or_note
+                              ? `<div class="subpoint-detail" style="color:var(--brand-primary);font-weight:600;margin-top:0.25rem;">${escapeHtml(sp.formula_or_note)}</div>`
+                              : ""
+                          }
                         </div>
                       </label>
                     `;
@@ -380,9 +418,8 @@
       });
 
       els.syllabusTree.innerHTML =
-        html || `<p class="muted">No topics match "${escapeHtml(state.filterText)}".</p>`;
+        html || `<p class="muted">No sub-points match "${escapeHtml(state.filterText)}".</p>`;
 
-      // Set indeterminate visual state on partial unit/topic checkboxes
       (course.units || []).forEach((unit) => {
         const uBox = els.syllabusTree.querySelector(`.unit-checkbox[data-unit-id="${unit.id}"]`);
         if (uBox) {
@@ -454,22 +491,25 @@
 
     function updateStats() {
       const course = getCurrentCourse();
-      const maxPer = parseInt(els.maxPerSlide.value, 10) || 4;
+      const maxBullets = parseInt(els.maxPerSlide.value, 10) || 5;
       let selectedUnits = 0;
       let selectedTopics = 0;
       let selectedSubpoints = 0;
-      let topicSlides = 0;
+      let contentSlideCount = 0;
 
       if (course) {
         (course.units || []).forEach((unit) => {
           let unitHasTopic = false;
           (unit.topics || []).forEach((topic) => {
-            const count = (topic.subpoints || []).filter((sp) => state.selectedIds.has(sp.id)).length;
-            if (count > 0) {
+            const chosen = (topic.subpoints || []).filter((sp) => state.selectedIds.has(sp.id));
+            if (chosen.length > 0) {
               unitHasTopic = true;
               selectedTopics += 1;
-              selectedSubpoints += count;
-              topicSlides += Math.ceil(count / maxPer);
+              selectedSubpoints += chosen.length;
+              chosen.forEach((sp) => {
+                const bLen = (sp.bullets || []).length || 1;
+                contentSlideCount += Math.ceil(bLen / maxBullets);
+              });
             }
           });
           if (unitHasTopic) selectedUnits += 1;
@@ -477,10 +517,10 @@
       }
 
       let estSlides = 1; // Title
-      if (selectedTopics > 0) {
-        if (els.optAgenda.checked) estSlides += Math.ceil(selectedTopics / 6);
+      if (selectedSubpoints > 0) {
+        if (els.optAgenda.checked) estSlides += Math.ceil(selectedSubpoints / 6);
         if (els.optDividers.checked) estSlides += selectedUnits;
-        estSlides += topicSlides;
+        estSlides += contentSlideCount;
         if (els.optSummary.checked) estSlides += 1;
       }
 
@@ -493,7 +533,7 @@
     function updatePreview() {
       const course = getCurrentCourse();
       els.previewTitle.textContent = els.lectureTitle.value.trim() || (course?.title || "Lecture Title");
-      els.previewCourse.textContent = course ? `${course.code} — ${course.title}` : "No Course";
+      els.previewCourse.textContent = course ? `${getCourseCode(course)} — ${course.title} (${course.semester || ""})` : "No Course";
       els.previewInstructor.textContent = els.instructorName.value.trim() || "Instructor";
       els.previewDate.textContent = els.lectureDate.value || "Academic Term";
     }
@@ -518,7 +558,7 @@
         state.bank = await res.json();
         applyBranding(state.bank.institution);
         populateCourseSelect();
-        preselectFirstTopic(getCurrentCourse());
+        selectDefaultSubpoints(getCurrentCourse());
         renderSyllabusTree();
       } catch (err) {
         els.syllabusTree.innerHTML = `<p class="muted" style="color:var(--danger);">Error loading syllabus: ${escapeHtml(err.message)}</p>`;
@@ -527,12 +567,17 @@
 
     els.courseSelect.addEventListener("change", () => {
       state.selectedCourseId = els.courseSelect.value;
-      preselectFirstTopic(getCurrentCourse());
+      selectDefaultSubpoints(getCurrentCourse());
       renderSyllabusTree();
     });
 
     els.filterInput.addEventListener("input", () => {
       state.filterText = els.filterInput.value;
+      renderSyllabusTree();
+    });
+
+    els.btnDefaults.addEventListener("click", () => {
+      selectDefaultSubpoints(getCurrentCourse());
       renderSyllabusTree();
     });
 
@@ -582,7 +627,7 @@
           include_unit_dividers: els.optDividers.checked,
           include_summary: els.optSummary.checked,
           include_details: els.optDetails.checked,
-          max_subpoints_per_slide: parseInt(els.maxPerSlide.value, 10) || 4,
+          max_bullets_per_slide: parseInt(els.maxPerSlide.value, 10) || 5,
           custom_notes: els.customNotes.value.trim(),
         };
 
@@ -600,7 +645,7 @@
         const blob = await res.blob();
         const disposition = res.headers.get("Content-Disposition") || "";
         const match = disposition.match(/filename="?([^"]+)"?/i);
-        const filename = match ? match[1] : `${course.code}_Lecture.pptx`;
+        const filename = match ? match[1] : `${getCourseCode(course)}_Lecture.pptx`;
 
         const url = URL.createObjectURL(blob);
         const a = document.createElement("a");
@@ -611,7 +656,7 @@
         a.remove();
         URL.revokeObjectURL(url);
 
-        showStatus(`Compiled and downloaded "${filename}" (${state.selectedIds.size} sub-points).`);
+        showStatus(`Compiled and downloaded "${filename}" (${state.selectedIds.size} sub-point slides).`);
       } catch (err) {
         showStatus(`Compilation failed: ${err.message}`, true);
       } finally {

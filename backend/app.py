@@ -27,7 +27,7 @@ FRONTEND_DIR = BASE_DIR / "frontend"
 app = FastAPI(
     title="Brand-Locked Lecture & Slide Compiler",
     description="100% offline FastAPI + python-pptx lecture slide compiler",
-    version="1.0.0",
+    version="1.1.0",
 )
 
 
@@ -79,8 +79,11 @@ def _find_topic(unit: dict[str, Any], topic_id: str) -> dict[str, Any]:
 
 class SubpointIn(BaseModel):
     id: str | None = None
-    text: str = Field(..., min_length=1, max_length=300)
-    detail: str = Field("", max_length=500)
+    label: str = Field(..., min_length=1, max_length=160)
+    slide_title: str = Field(..., min_length=1, max_length=220)
+    bullets: list[str] = Field(..., min_length=1, max_length=10)
+    formula_or_note: str = Field("", max_length=400)
+    default_selected: bool = False
 
 
 class TopicIn(BaseModel):
@@ -95,9 +98,11 @@ class UnitIn(BaseModel):
 
 
 class CourseIn(BaseModel):
-    code: str = Field(..., min_length=1, max_length=30)
+    course_code: str = Field(..., min_length=1, max_length=30)
     title: str = Field(..., min_length=1, max_length=200)
     semester: str = Field("", max_length=80)
+    department: str = Field("", max_length=180)
+    footer_text: str = Field("", max_length=220)
 
 
 class InstitutionIn(BaseModel):
@@ -126,7 +131,7 @@ class CompileRequest(BaseModel):
     include_unit_dividers: bool = True
     include_summary: bool = True
     include_details: bool = True
-    max_subpoints_per_slide: int = Field(4, ge=1, le=6)
+    max_bullets_per_slide: int = Field(5, ge=3, le=6)
     custom_notes: str = Field("", max_length=800)
 
 
@@ -197,15 +202,18 @@ def update_institution(payload: InstitutionIn) -> dict[str, Any]:
 @app.post("/api/courses", status_code=201)
 def create_course(payload: CourseIn) -> dict[str, Any]:
     bank = _load_bank()
-    code_clean = payload.code.strip().upper()
+    inst = bank.get("institution", {})
+    code_clean = payload.course_code.strip().upper()
     course_id = re.sub(r"[^a-z0-9]+", "", code_clean.lower()) or _slug_id("course")
     if any(c.get("id") == course_id for c in bank["courses"]):
         course_id = f"{course_id}-{uuid.uuid4().hex[:4]}"
     course = {
         "id": course_id,
-        "code": code_clean,
+        "course_code": code_clean,
         "title": payload.title.strip(),
         "semester": payload.semester.strip(),
+        "department": payload.department.strip() or inst.get("department", ""),
+        "footer_text": payload.footer_text.strip() or f"{code_clean} | {payload.title.strip()} — {inst.get('name', '')}",
         "units": [],
     }
     bank["courses"].append(course)
@@ -217,9 +225,11 @@ def create_course(payload: CourseIn) -> dict[str, Any]:
 def update_course(course_id: str, payload: CourseIn) -> dict[str, Any]:
     bank = _load_bank()
     course = _find_course(bank, course_id)
-    course["code"] = payload.code.strip().upper()
+    course["course_code"] = payload.course_code.strip().upper()
     course["title"] = payload.title.strip()
     course["semester"] = payload.semester.strip()
+    course["department"] = payload.department.strip()
+    course["footer_text"] = payload.footer_text.strip()
     _save_bank(bank)
     return course
 
@@ -275,26 +285,36 @@ def delete_unit(course_id: str, unit_id: str) -> JSONResponse:
     return JSONResponse({"status": "deleted", "unit_id": unit_id})
 
 
+def _serialize_subpoints(topic_id: str, items: list[SubpointIn]) -> list[dict[str, Any]]:
+    serialized: list[dict[str, Any]] = []
+    for sp in items:
+        bullets = [b.strip() for b in sp.bullets if b.strip()]
+        if not sp.label.strip() or not bullets:
+            continue
+        serialized.append(
+            {
+                "id": sp.id or _slug_id(f"{topic_id}-s"),
+                "label": sp.label.strip(),
+                "slide_title": sp.slide_title.strip() or sp.label.strip(),
+                "bullets": bullets,
+                "formula_or_note": sp.formula_or_note.strip(),
+                "default_selected": sp.default_selected,
+            }
+        )
+    return serialized
+
+
 @app.post("/api/courses/{course_id}/units/{unit_id}/topics", status_code=201)
 def create_topic(course_id: str, unit_id: str, payload: TopicIn) -> dict[str, Any]:
     bank = _load_bank()
     course = _find_course(bank, course_id)
     unit = _find_unit(course, unit_id)
     topic_id = _slug_id(f"{unit_id}-t")
-    subpoints = [
-        {
-            "id": sp.id or _slug_id(f"{topic_id}-s"),
-            "text": sp.text.strip(),
-            "detail": sp.detail.strip(),
-        }
-        for sp in payload.subpoints
-        if sp.text.strip()
-    ]
     topic = {
         "id": topic_id,
         "title": payload.title.strip(),
         "learning_objective": payload.learning_objective.strip(),
-        "subpoints": subpoints,
+        "subpoints": _serialize_subpoints(topic_id, payload.subpoints),
     }
     unit.setdefault("topics", []).append(topic)
     _save_bank(bank)
@@ -309,15 +329,7 @@ def update_topic(course_id: str, unit_id: str, topic_id: str, payload: TopicIn) 
     topic = _find_topic(unit, topic_id)
     topic["title"] = payload.title.strip()
     topic["learning_objective"] = payload.learning_objective.strip()
-    topic["subpoints"] = [
-        {
-            "id": sp.id or _slug_id(f"{topic_id}-s"),
-            "text": sp.text.strip(),
-            "detail": sp.detail.strip(),
-        }
-        for sp in payload.subpoints
-        if sp.text.strip()
-    ]
+    topic["subpoints"] = _serialize_subpoints(topic_id, payload.subpoints)
     _save_bank(bank)
     return topic
 
@@ -417,11 +429,12 @@ def compile_slides(payload: CompileRequest) -> StreamingResponse:
         include_unit_dividers=payload.include_unit_dividers,
         include_summary=payload.include_summary,
         include_details=payload.include_details,
-        max_subpoints_per_slide=payload.max_subpoints_per_slide,
+        max_bullets_per_slide=payload.max_bullets_per_slide,
         custom_notes=payload.custom_notes,
     )
 
-    safe_slug = re.sub(r"[^A-Za-z0-9_-]+", "_", f"{course.get('code', 'Lecture')}_{payload.lecture_title}").strip("_")
+    course_code = course.get("course_code") or course.get("code") or "Lecture"
+    safe_slug = re.sub(r"[^A-Za-z0-9_-]+", "_", f"{course_code}_{payload.lecture_title}").strip("_")
     filename = f"{safe_slug[:60] or 'Lecture_Deck'}.pptx"
 
     return StreamingResponse(

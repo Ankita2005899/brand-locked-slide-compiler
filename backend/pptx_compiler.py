@@ -147,7 +147,7 @@ def _add_footer(
         slide,
         0.55,
         7.06,
-        7.5,
+        7.6,
         0.32,
         footer_text,
         font_size=9,
@@ -155,9 +155,9 @@ def _add_footer(
     )
     _add_textbox(
         slide,
-        8.2,
+        8.25,
         7.06,
-        3.6,
+        3.55,
         0.32,
         course_label,
         font_size=9,
@@ -200,7 +200,7 @@ def _add_content_chrome(
         slide,
         text_left,
         0.11,
-        6.5,
+        8.5,
         0.28,
         institution_name.upper(),
         font_size=10,
@@ -211,7 +211,7 @@ def _add_content_chrome(
         slide,
         text_left,
         0.36,
-        9.5,
+        11.2,
         0.28,
         breadcrumb,
         font_size=12,
@@ -237,10 +237,10 @@ def compile_lecture_pptx(
     include_unit_dividers: bool = True,
     include_summary: bool = True,
     include_details: bool = True,
-    max_subpoints_per_slide: int = 4,
+    max_bullets_per_slide: int = 5,
     custom_notes: str = "",
 ) -> BytesIO:
-    """Compile selected syllabus items into a brand-locked .pptx BytesIO stream."""
+    """Compile selected syllabus sub-points into a brand-locked .pptx BytesIO stream."""
     prs = Presentation()
     prs.slide_width = SLIDE_WIDTH
     prs.slide_height = SLIDE_HEIGHT
@@ -256,21 +256,23 @@ def compile_lecture_pptx(
     soft_accent_rgb = _tint_rgb(accent_rgb, 0.87)
 
     inst_name = institution.get("name", "Institution Name")
-    dept_name = institution.get("department", "Academic Department")
-    footer_text = institution.get("footer_text", f"{inst_name} | Official Lecture Deck")
-    course_code = course.get("code", "COURSE")
+    dept_name = course.get("department") or institution.get("department", "Academic Department")
+    footer_text = course.get("footer_text") or institution.get("footer_text", f"{inst_name} | Official Lecture Deck")
+    course_code = course.get("course_code") or course.get("code", "COURSE")
     course_title = course.get("title", "Course Title")
     semester = course.get("semester", "")
     course_label = f"{course_code} — {course_title}"
 
-    # Pre-collect flattened stats and slide plan so slide numbers (N / Total) are exact.
-    all_topics: list[dict[str, Any]] = []
-    total_subpoints = 0
+    # Flatten selected sub-points for stats, agenda, and summary
+    all_subpoints: list[dict[str, Any]] = []
+    topic_count = 0
     for unit in selected_units:
         for topic in unit.get("topics", []):
             subpoints = topic.get("subpoints", [])
-            total_subpoints += len(subpoints)
-            all_topics.append({"unit": unit, "topic": topic})
+            if subpoints:
+                topic_count += 1
+            for sp in subpoints:
+                all_subpoints.append({"unit": unit, "topic": topic, "sp": sp})
 
     # 1. Title Slide
     title_slide = prs.slides.add_slide(blank_layout)
@@ -288,8 +290,8 @@ def compile_lecture_pptx(
         9.85,
         4.05,
         3.25,
-        0.9,
-        f"{len(selected_units)} Unit(s)\n{len(all_topics)} Topic(s)\n{total_subpoints} Key Point(s)",
+        0.95,
+        f"{len(selected_units)} Unit(s)\n{topic_count} Topic(s)\n{len(all_subpoints)} Sub-point Slide(s)",
         font_size=13,
         bold=True,
         color=white_rgb,
@@ -319,13 +321,12 @@ def compile_lecture_pptx(
         color=_tint_rgb(primary_rgb, 0.72),
     )
 
-    # Course badge pill
-    _add_rect(title_slide, 0.85, 1.9, 2.4, 0.44, accent_rgb, rounded=True)
+    _add_rect(title_slide, 0.85, 1.9, 2.8, 0.44, accent_rgb, rounded=True)
     _add_textbox(
         title_slide,
         0.85,
         1.94,
-        2.4,
+        2.8,
         0.36,
         f"{course_code}  •  {semester}" if semester else course_code,
         font_size=12,
@@ -367,9 +368,9 @@ def compile_lecture_pptx(
 
     content_slides: list[Any] = []
 
-    # 2. Agenda Slide (paginated if many topics)
-    if include_agenda and all_topics:
-        agenda_chunks = _chunk_list(all_topics, 6)
+    # 2. Agenda Slide (6 items per page)
+    if include_agenda and all_subpoints:
+        agenda_chunks = _chunk_list(all_subpoints, 6)
         for chunk_idx, chunk in enumerate(agenda_chunks):
             slide = prs.slides.add_slide(blank_layout)
             _add_rect(slide, 0, 0, 13.333, 7.5, surface_rgb)
@@ -388,7 +389,7 @@ def compile_lecture_pptx(
                 0.96,
                 12.2,
                 0.5,
-                f"Lecture Agenda & Learning Scope{title_suffix}",
+                f"Lecture Agenda & Covered Concepts{title_suffix}",
                 font_size=24,
                 bold=True,
                 color=primary_rgb,
@@ -399,6 +400,7 @@ def compile_lecture_pptx(
             for idx, item in enumerate(chunk):
                 unit = item["unit"]
                 topic = item["topic"]
+                sp = item["sp"]
                 y = 1.62 + idx * 0.84
                 _add_rect(slide, 0.55, y, 12.23, 0.72, white_rgb, line_color=_tint_rgb(primary_rgb, 0.78), rounded=True)
                 _add_rect(slide, 0.68, y + 0.14, 0.44, 0.44, primary_rgb, rounded=True)
@@ -419,9 +421,9 @@ def compile_lecture_pptx(
                     slide,
                     1.28,
                     y + 0.08,
-                    7.9,
+                    9.3,
                     0.32,
-                    topic.get("title", "Topic"),
+                    sp.get("slide_title") or sp.get("label", "Slide"),
                     font_size=14,
                     bold=True,
                     color=text_rgb,
@@ -430,21 +432,20 @@ def compile_lecture_pptx(
                     slide,
                     1.28,
                     y + 0.39,
-                    9.4,
+                    9.3,
                     0.26,
-                    topic.get("learning_objective") or f"Unit {unit.get('unit_number', '')}: {unit.get('title', '')}",
+                    f"Unit {unit.get('unit_number', '')}: {topic.get('title', '')}",
                     font_size=10,
                     color=muted_rgb,
                 )
-                sp_count = len(topic.get("subpoints", []))
-                _add_rect(slide, 10.95, y + 0.18, 1.62, 0.36, soft_accent_rgb, rounded=True)
+                _add_rect(slide, 10.75, y + 0.18, 1.85, 0.36, soft_accent_rgb, rounded=True)
                 _add_textbox(
                     slide,
-                    10.95,
+                    10.75,
                     y + 0.2,
-                    1.62,
+                    1.85,
                     0.32,
-                    f"Unit {unit.get('unit_number', '')} • {sp_count} pts",
+                    sp.get("label", "Topic"),
                     font_size=10,
                     bold=True,
                     color=primary_rgb,
@@ -454,7 +455,7 @@ def compile_lecture_pptx(
 
             content_slides.append(slide)
 
-    # 3. Unit Divider + Topic Slides
+    # 3. Unit Divider + Per-Subpoint Brand-Locked Slides
     for unit in selected_units:
         topics = unit.get("topics", [])
         if not topics:
@@ -505,7 +506,7 @@ def compile_lecture_pptx(
                 4.2,
                 10.8,
                 0.9,
-                f"Covered Topics ({len(topics)}): {topic_names}",
+                f"Topics ({len(topics)}): {topic_names}",
                 font_size=14,
                 color=_tint_rgb(primary_rgb, 0.78),
             )
@@ -513,7 +514,7 @@ def compile_lecture_pptx(
                 div_slide,
                 0.85,
                 6.65,
-                11.6,
+                11.0,
                 0.35,
                 f"{inst_name}  |  {course_label}",
                 font_size=10,
@@ -522,131 +523,161 @@ def compile_lecture_pptx(
             content_slides.append(div_slide)
 
         for topic in topics:
-            subpoints = topic.get("subpoints", [])
-            chunks = _chunk_list(subpoints, max_subpoints_per_slide) if subpoints else [[]]
-            objective = topic.get("learning_objective", "").strip()
+            topic_title = topic.get("title", "Topic")
+            for sp in topic.get("subpoints", []):
+                bullets = sp.get("bullets") or ([sp["text"]] if sp.get("text") else [])
+                bullet_chunks = _chunk_list(bullets, max_bullets_per_slide) if bullets else [[]]
+                formula_or_note = (sp.get("formula_or_note") or "").strip() if include_details else ""
+                slide_heading = (sp.get("slide_title") or sp.get("label") or topic_title).strip()
+                sp_label = (sp.get("label") or "").strip()
 
-            for page_idx, sp_chunk in enumerate(chunks):
-                slide = prs.slides.add_slide(blank_layout)
-                _add_rect(slide, 0, 0, 13.333, 7.5, surface_rgb)
-                _add_content_chrome(
-                    slide,
-                    logo_path,
-                    inst_name,
-                    f"{course_code}  •  Unit {unit_num}: {unit_title}",
-                    primary_rgb,
-                    accent_rgb,
-                )
+                for page_idx, b_chunk in enumerate(bullet_chunks):
+                    slide = prs.slides.add_slide(blank_layout)
+                    _add_rect(slide, 0, 0, 13.333, 7.5, surface_rgb)
+                    _add_content_chrome(
+                        slide,
+                        logo_path,
+                        inst_name,
+                        f"{course_code}  •  Unit {unit_num}: {unit_title}  •  {topic_title}",
+                        primary_rgb,
+                        accent_rgb,
+                    )
 
-                title_text = topic.get("title", "Topic")
-                if len(chunks) > 1:
-                    title_text += f" (Part {page_idx + 1}/{len(chunks)})"
+                    heading = slide_heading
+                    if len(bullet_chunks) > 1:
+                        heading += f" ({page_idx + 1}/{len(bullet_chunks)})"
 
-                _add_textbox(
-                    slide,
-                    0.55,
-                    0.94,
-                    12.23,
-                    0.52,
-                    title_text,
-                    font_size=24,
-                    bold=True,
-                    color=primary_rgb,
-                    font_name=FONT_HEADING,
-                )
-
-                content_top = 1.54
-                if objective and page_idx == 0:
-                    _add_rect(slide, 0.55, 1.52, 12.23, 0.56, soft_primary_rgb, line_color=_tint_rgb(primary_rgb, 0.75), rounded=True)
-                    _add_rect(slide, 0.55, 1.52, 0.1, 0.56, accent_rgb)
+                    # Exact sub-point slide_title
                     _add_textbox(
                         slide,
-                        0.78,
-                        1.57,
-                        11.85,
-                        0.46,
-                        f"Learning Objective: {objective}",
-                        font_size=11,
+                        0.55,
+                        0.92,
+                        9.9,
+                        0.58,
+                        heading,
+                        font_size=23,
                         bold=True,
                         color=primary_rgb,
+                        font_name=FONT_HEADING,
                         valign=MSO_ANCHOR.MIDDLE,
                     )
-                    content_top = 2.24
 
-                available_height = 6.78 - content_top
-                count = max(1, len(sp_chunk))
-                gap = 0.16
-                card_height = min(1.38, (available_height - gap * (count - 1)) / count)
+                    if sp_label:
+                        _add_rect(slide, 10.55, 0.99, 2.23, 0.38, soft_accent_rgb, line_color=accent_rgb, line_pt=1.0, rounded=True)
+                        _add_textbox(
+                            slide,
+                            10.6,
+                            1.01,
+                            2.13,
+                            0.34,
+                            sp_label,
+                            font_size=10,
+                            bold=True,
+                            color=primary_rgb,
+                            align=PP_ALIGN.CENTER,
+                            valign=MSO_ANCHOR.MIDDLE,
+                        )
 
-                start_sp_num = page_idx * max_subpoints_per_slide + 1
-                for idx, sp in enumerate(sp_chunk):
-                    y = content_top + idx * (card_height + gap)
+                    has_callout = bool(formula_or_note) and page_idx == len(bullet_chunks) - 1
+                    card_top = 1.62
+                    callout_height = 0.88 if has_callout else 0.0
+                    callout_gap = 0.18 if has_callout else 0.0
+                    card_height = 6.82 - card_top - callout_height - callout_gap
+
                     _add_rect(
                         slide,
                         0.55,
-                        y,
+                        card_top,
                         12.23,
                         card_height,
                         white_rgb,
                         line_color=_tint_rgb(primary_rgb, 0.78),
                         rounded=True,
                     )
-                    badge_size = min(0.46, card_height - 0.24)
-                    _add_rect(slide, 0.75, y + (card_height - badge_size) / 2, badge_size, badge_size, primary_rgb, rounded=True)
-                    _add_textbox(
-                        slide,
-                        0.75,
-                        y + (card_height - badge_size) / 2,
-                        badge_size,
-                        badge_size,
-                        str(start_sp_num + idx),
-                        font_size=13,
-                        bold=True,
-                        color=white_rgb,
-                        align=PP_ALIGN.CENTER,
-                        valign=MSO_ANCHOR.MIDDLE,
-                    )
+                    _add_rect(slide, 0.55, card_top, 0.1, card_height, primary_rgb)
 
-                    sp_text = sp.get("text", "")
-                    sp_detail = sp.get("detail", "").strip() if include_details else ""
+                    # Render concise textbook bullet rows cleanly inside card
+                    count = max(1, len(b_chunk))
+                    inner_pad = 0.22
+                    row_gap = 0.12
+                    row_h = min(1.05, (card_height - 2 * inner_pad - row_gap * (count - 1)) / count)
 
-                    if sp_detail:
+                    for b_idx, bullet_text in enumerate(b_chunk):
+                        by = card_top + inner_pad + b_idx * (row_h + row_gap)
+                        marker_size = 0.32
+                        _add_rect(
+                            slide,
+                            0.88,
+                            by + (row_h - marker_size) / 2,
+                            marker_size,
+                            marker_size,
+                            accent_rgb,
+                            rounded=True,
+                        )
                         _add_textbox(
                             slide,
-                            1.42,
-                            y + 0.1,
-                            11.15,
-                            0.38,
-                            sp_text,
-                            font_size=15,
+                            0.88,
+                            by + (row_h - marker_size) / 2,
+                            marker_size,
+                            marker_size,
+                            str(page_idx * max_bullets_per_slide + b_idx + 1),
+                            font_size=11,
                             bold=True,
-                            color=text_rgb,
+                            color=primary_rgb,
+                            align=PP_ALIGN.CENTER,
+                            valign=MSO_ANCHOR.MIDDLE,
                         )
                         _add_textbox(
                             slide,
-                            1.42,
-                            y + 0.48,
-                            11.15,
-                            max(0.38, card_height - 0.56),
-                            sp_detail,
-                            font_size=12,
-                            color=muted_rgb,
-                        )
-                    else:
-                        _add_textbox(
-                            slide,
-                            1.42,
-                            y + 0.08,
-                            11.15,
-                            card_height - 0.16,
-                            sp_text,
+                            1.36,
+                            by,
+                            11.2,
+                            row_h,
+                            bullet_text,
                             font_size=15,
+                            color=text_rgb,
+                            valign=MSO_ANCHOR.MIDDLE,
+                        )
+
+                    if has_callout:
+                        cy = card_top + card_height + callout_gap
+                        _add_rect(
+                            slide,
+                            0.55,
+                            cy,
+                            12.23,
+                            callout_height,
+                            soft_primary_rgb,
+                            line_color=accent_rgb,
+                            line_pt=1.25,
+                            rounded=True,
+                        )
+                        _add_rect(slide, 0.55, cy, 0.12, callout_height, accent_rgb)
+                        _add_textbox(
+                            slide,
+                            0.82,
+                            cy + 0.06,
+                            11.8,
+                            0.26,
+                            "FORMULA / KEY NOTE",
+                            font_size=9,
+                            bold=True,
+                            color=primary_rgb,
+                        )
+                        _add_textbox(
+                            slide,
+                            0.82,
+                            cy + 0.31,
+                            11.8,
+                            0.5,
+                            formula_or_note,
+                            font_size=13,
                             bold=True,
                             color=text_rgb,
                             valign=MSO_ANCHOR.MIDDLE,
                         )
 
-                content_slides.append(slide)
+                    content_slides.append(slide)
 
     # 4. Summary & Q&A Slide
     if include_summary:
@@ -673,7 +704,6 @@ def compile_lecture_pptx(
             font_name=FONT_HEADING,
         )
 
-        # Left summary card
         _add_rect(sum_slide, 0.55, 1.65, 7.7, 4.95, white_rgb, line_color=_tint_rgb(primary_rgb, 0.78), rounded=True)
         _add_rect(sum_slide, 0.55, 1.65, 7.7, 0.52, primary_rgb)
         _add_textbox(
@@ -682,7 +712,7 @@ def compile_lecture_pptx(
             1.71,
             7.3,
             0.4,
-            "Topics Covered in This Session",
+            "Concepts Covered in This Session",
             font_size=14,
             bold=True,
             color=white_rgb,
@@ -692,24 +722,24 @@ def compile_lecture_pptx(
         topic_box = sum_slide.shapes.add_textbox(Inches(0.78), Inches(2.3), Inches(7.25), Inches(4.1))
         tf = topic_box.text_frame
         tf.word_wrap = True
-        for idx, item in enumerate(all_topics[:8]):
+        for idx, item in enumerate(all_subpoints[:9]):
             p = tf.paragraphs[0] if idx == 0 else tf.add_paragraph()
-            p.space_after = Pt(8)
+            p.space_after = Pt(7)
             r = p.add_run()
-            r.text = f"■  {item['topic'].get('title', '')}  ({len(item['topic'].get('subpoints', []))} key points)"
-            r.font.name = FONT_BODY
-            r.font.size = Pt(13)
-            r.font.color.rgb = text_rgb
-        if len(all_topics) > 8:
-            p = tf.add_paragraph()
-            r = p.add_run()
-            r.text = f"...and {len(all_topics) - 8} additional topic(s)."
+            sp = item["sp"]
+            r.text = f"■  {sp.get('slide_title') or sp.get('label', '')}"
             r.font.name = FONT_BODY
             r.font.size = Pt(12)
+            r.font.color.rgb = text_rgb
+        if len(all_subpoints) > 9:
+            p = tf.add_paragraph()
+            r = p.add_run()
+            r.text = f"...and {len(all_subpoints) - 9} additional concept(s)."
+            r.font.name = FONT_BODY
+            r.font.size = Pt(11)
             r.font.italic = True
             r.font.color.rgb = muted_rgb
 
-        # Right instructor note / Q&A card
         _add_rect(sum_slide, 8.55, 1.65, 4.23, 4.95, soft_primary_rgb, line_color=accent_rgb, line_pt=1.5, rounded=True)
         _add_textbox(
             sum_slide,
@@ -723,9 +753,9 @@ def compile_lecture_pptx(
             color=primary_rgb,
         )
         notes_text = (custom_notes or "").strip() or (
-            "• Review today's selected syllabus sub-points.\n"
-            "• Attempt practice problems before the next tutorial.\n"
-            "• Office hours & Q&A available after lecture."
+            "• Review today's selected equations and concepts.\n"
+            "• Complete tutorial exercises before the next lecture.\n"
+            "• Office hours & Q&A available after session."
         )
         _add_textbox(
             sum_slide,
@@ -739,14 +769,12 @@ def compile_lecture_pptx(
         )
         content_slides.append(sum_slide)
 
-    # Apply consistent footers with exact total slide count to non-divider content slides
+    # Apply footers with exact slide numbers
     total_slides = len(prs.slides)
     for idx, slide in enumerate(prs.slides, start=1):
         if idx == 1:
             continue
-        # Unit divider slides already have a custom dark footer
         if slide in content_slides:
-            # Skip footer on full-navy divider slides (check background fill via first shape color)
             first_fill = slide.shapes[0].fill.fore_color.rgb if slide.shapes else None
             if first_fill == primary_rgb:
                 _add_textbox(
