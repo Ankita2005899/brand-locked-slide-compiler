@@ -33,7 +33,7 @@
 
   <main class="container">
     <div class="storage-toolbar">
-      <input type="text" id="storage-search" class="storage-search" placeholder="Search document, date, or PPT..." />
+      <input type="text" id="storage-search" class="storage-search" placeholder="Search document, date, purpose (lecture/revision/training), or PPT..." />
       <button type="button" class="btn btn-outline btn-sm" id="btn-refresh-storage">Refresh</button>
     </div>
 
@@ -339,8 +339,9 @@
           });
 
           els.viewerModeTabs.style.display = "inline-flex";
-          els.viewerTitle.textContent = ppt.title || ppt.filename;
-          els.viewerSubtitle.textContent = "Created: " + formatDate(ppt.created_at) + "  •  " + slides.length + " Complete Slides";
+          els.viewerTitle.textContent = cleanDisplayTitle(ppt.title || ppt.filename);
+          els.viewerSubtitle.textContent =
+            "Purpose: " + presetPurposeLabel(ppt.preset) + "  •  Created: " + formatDate(ppt.created_at) + "  •  " + slides.length + " Slides";
           els.viewerOpenBtn.textContent = "Open PPT";
           els.viewerDownloadLink.style.display = "inline-flex";
           els.viewerDownloadLink.href = ppt.download_url || ppt.open_url;
@@ -432,6 +433,24 @@
         state.rows = rows;
       }
 
+      function presetBadgeClass(preset) {
+        const p = String(preset || "").toLowerCase();
+        if (p === "revision") return "storage-badge is-revision";
+        if (p === "practical" || p === "lab_briefing" || p === "training") return "storage-badge is-practical";
+        return "storage-badge";
+      }
+
+      function presetPurposeLabel(preset) {
+        const p = String(preset || "").toLowerCase();
+        if (p === "revision") return "Revision";
+        if (p === "practical" || p === "lab_briefing" || p === "training") return "Training / Practical";
+        return "Lecture";
+      }
+
+      function cleanDisplayTitle(rawTitle) {
+        return String(rawTitle || "").replace(/\s*Page\s*\|\s*\d+.*$/i, "").trim() || String(rawTitle || "");
+      }
+
       function renderUnifiedTable() {
         const q = state.query.trim().toLowerCase();
 
@@ -439,12 +458,15 @@
           if (!q) return true;
           const docDate = row.doc ? formatDate(row.doc.uploaded_at) : "";
           const pptDate = row.ppt ? formatDate(row.ppt.created_at) : "";
+          const purposeTxt = row.ppt ? presetPurposeLabel(row.ppt.preset) : "";
           return [
             row.doc && row.doc.title,
             row.doc && row.doc.filename,
             docDate,
             row.ppt && row.ppt.title,
             row.ppt && row.ppt.filename,
+            row.ppt && row.ppt.preset,
+            purposeTxt,
             pptDate,
           ].some((v) => String(v || "").toLowerCase().includes(q));
         });
@@ -482,10 +504,15 @@
 
           let pptCellHtml = '<span class="muted">Not generated yet</span>';
           if (ppt) {
+            const pTitle = cleanDisplayTitle(ppt.title || ppt.filename);
+            const pLabel = presetPurposeLabel(ppt.preset);
             pptCellHtml =
-              '<button type="button" class="storage-name-btn" data-action="view-ppt" data-id="' + escapeHtml(ppt.ppt_id) + '">' +
-                escapeHtml(ppt.title || ppt.filename) +
-              "</button><br/>" +
+              '<div style="display:flex;align-items:center;gap:0.5rem;flex-wrap:wrap;">' +
+                '<span class="' + presetBadgeClass(ppt.preset) + '">' + escapeHtml(pLabel) + "</span>" +
+                '<button type="button" class="storage-name-btn" data-action="view-ppt" data-id="' + escapeHtml(ppt.ppt_id) + '">' +
+                  escapeHtml(pTitle) +
+                "</button>" +
+              "</div>" +
               '<button type="button" class="storage-open-line" data-action="open-ppt" data-id="' + escapeHtml(ppt.ppt_id) + '">' +
                 "Open PPT: " + escapeHtml(ppt.filename) + " ↗" +
               "</button>";
