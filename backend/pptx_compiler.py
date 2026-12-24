@@ -35,9 +35,9 @@ SLIDE_HEIGHT = Inches(SLIDE_HEIGHT_IN)
 
 MARGIN_X = 0.60
 CONTENT_WIDTH = SLIDE_WIDTH_IN - 2 * MARGIN_X  # 12.133 inches
-HEADER_H = 0.70
+HEADER_H = 0.74
 HEADER_RULE_H = 0.04
-ZONE_TOP = HEADER_H + HEADER_RULE_H            # 0.74 inches
+ZONE_TOP = HEADER_H + HEADER_RULE_H            # 0.78 inches
 FOOTER_TOP = 7.02
 
 FONT_HEADING = "Calibri"
@@ -359,6 +359,24 @@ def _prepare_transparent_logo(logo_path: Path) -> tuple[BytesIO, int, int] | Non
                         visited[ny][nx] = True
                         q.append((nx, ny))
 
+            # Anti-aliased 1px edge feathering on neutral light border pixels next to transparent background
+            for y in range(h):
+                for x in range(w):
+                    if visited[y][x]:
+                        continue
+                    r, g, b, a = px[x, y]
+                    if a == 0:
+                        continue
+                    lum = (r + g + b) // 3
+                    if lum >= 185 and max(r, g, b) - min(r, g, b) <= 28:
+                        touches_bg = any(
+                            0 <= nx < w and 0 <= ny < h and visited[ny][nx]
+                            for nx, ny in ((x - 1, y), (x + 1, y), (x, y - 1), (x, y + 1))
+                        )
+                        if touches_bg:
+                            feathered_alpha = max(0, min(255, int((255 - lum) * 3.2)))
+                            px[x, y] = (r, g, b, feathered_alpha)
+
             bbox = im.getbbox()
             if bbox:
                 im = im.crop(bbox)
@@ -380,6 +398,7 @@ def _place_logo_seamless(
     box_width: float,
     box_height: float,
     align_left: bool = False,
+    align_right: bool = False,
 ) -> None:
     """Place college_logo.png seamlessly with outer white box/border stripped and aspect ratio preserved."""
     if not logo_path or not logo_path.exists():
@@ -389,12 +408,12 @@ def _place_logo_seamless(
         stream, pw, ph = prepared
         ratio = min(box_width / max(1, pw), box_height / max(1, ph))
         w, h = pw * ratio, ph * ratio
-        x = box_left if align_left else box_left + (box_width - w) / 2
+        x = box_left if align_left else (box_left + box_width - w if align_right else box_left + (box_width - w) / 2)
         y = box_top + (box_height - h) / 2
         slide.shapes.add_picture(stream, Inches(x), Inches(y), width=Inches(w), height=Inches(h))
         return
     w, h = _fit_image_box(logo_path, box_width, box_height)
-    x = box_left if align_left else box_left + (box_width - w) / 2
+    x = box_left if align_left else (box_left + box_width - w if align_right else box_left + (box_width - w) / 2)
     y = box_top + (box_height - h) / 2
     slide.shapes.add_picture(str(logo_path), Inches(x), Inches(y), width=Inches(w), height=Inches(h))
 
@@ -431,8 +450,8 @@ def _add_content_chrome(
     _add_textbox(
         slide,
         MARGIN_X,
-        0.09,
-        10.7,
+        0.10,
+        10.5,
         0.22,
         institution_name.upper(),
         font_size=9,
@@ -443,8 +462,8 @@ def _add_content_chrome(
     _add_textbox(
         slide,
         MARGIN_X,
-        0.31,
-        10.7,
+        0.33,
+        10.5,
         0.32,
         breadcrumb,
         font_size=12,
@@ -452,7 +471,15 @@ def _add_content_chrome(
         color=header_title_fg,
         font_name=FONT_HEADING,
     )
-    _place_logo_seamless(slide, logo_path, SLIDE_WIDTH_IN - MARGIN_X - 0.56, 0.07, 0.56, 0.56)
+    _place_logo_seamless(
+        slide,
+        logo_path,
+        SLIDE_WIDTH_IN - MARGIN_X - 1.40,
+        0.06,
+        1.40,
+        0.62,
+        align_right=True,
+    )
 
 
 def _add_locked_footer(
@@ -681,9 +708,9 @@ def _render_bullet_card_slide(
     _add_rect(slide, MARGIN_X, 1.62, zone_w, 0.018, RULE_SUBTLE)
 
     has_callout = bool(callout_text.strip())
-    callout_h = 0.92 if has_callout else 0.0
-    callout_top = FOOTER_TOP - callout_h
-    list_top = 1.76
+    callout_h = 0.90 if has_callout else 0.0
+    callout_top = FOOTER_TOP - callout_h - 0.06
+    list_top = 1.78
     list_bottom = (callout_top - 0.14) if has_callout else (FOOTER_TOP - 0.16)
     list_h = list_bottom - list_top
 
@@ -1021,8 +1048,8 @@ def compile_lecture_pptx(
 
     # Top row: Single seamless college logo + Institution / Course badge
     if logo_path and logo_path.exists():
-        _place_logo_seamless(title_slide, logo_path, content_x, 0.55, 1.38, 1.38, align_left=True)
-        meta_x = content_x + 1.62
+        _place_logo_seamless(title_slide, logo_path, content_x, 0.56, 1.32, 1.32, align_left=True)
+        meta_x = content_x + 1.56
     else:
         meta_x = content_x
 
