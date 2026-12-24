@@ -426,6 +426,35 @@ def _looks_like_heading(line: str) -> bool:
     return False
 
 
+def _merge_pdf_lines_to_items(lines: list[str]) -> list[str]:
+    """Merge PDF line-wrapped fragments into coherent paragraphs/points instead of 1-line stubs."""
+    merged: list[str] = []
+    buf = ""
+    for ln in lines:
+        cleaned = re.sub(r"^[•▪\-*–]+\s*", "", _clean_line(ln)).strip()
+        if not cleaned:
+            continue
+        is_explicit_bullet = bool(re.match(r"^([•▪\-*–]|\d+[.)]|\([a-z0-9]+\))\s+", _clean_line(ln), re.I))
+        if is_explicit_bullet and buf:
+            merged.append(buf.strip())
+            buf = cleaned
+            continue
+        if not buf:
+            buf = cleaned
+        else:
+            joiner = "" if buf.endswith("-") else " "
+            if buf.endswith("-"):
+                buf = buf[:-1] + cleaned
+            else:
+                buf = f"{buf}{joiner}{cleaned}"
+        if buf.endswith((".", "!", "?", ":")) and not re.search(r"\b(?:fig|eq|dr|prof|mr|ms|no|vs|e\.g|i\.e|etc)\.$", buf, re.I) and len(buf) >= 75:
+            merged.append(buf.strip())
+            buf = ""
+    if buf.strip():
+        merged.append(buf.strip())
+    return merged
+
+
 def _parse_pdf(raw_bytes: bytes, doc_id: str, media_dir: Path) -> tuple[list[dict[str, Any]], list[dict[str, Any]], list[dict[str, Any]]]:
     reader = PdfReader(BytesIO(raw_bytes))
     main_points: list[dict[str, Any]] = []
@@ -462,7 +491,7 @@ def _parse_pdf(raw_bytes: bytes, doc_id: str, media_dir: Path) -> tuple[list[dic
                 mp_id=mp_id,
                 idx=1,
                 label_source=f"Page {p_idx} Embedded Visual",
-                bullets=[f"Extracted embedded figure from PDF Page {p_idx}."],
+                bullets=[f"Visual diagram extracted from Page {p_idx} showing core architecture and signal flow."],
                 formula_or_note=f"PDF Page {p_idx}",
                 default_selected=True,
                 images=page_images,
@@ -482,20 +511,20 @@ def _parse_pdf(raw_bytes: bytes, doc_id: str, media_dir: Path) -> tuple[list[dic
         groups: list[dict[str, Any]] = []
         for ln in lines:
             clean_bullet = re.sub(r"^[•▪\-*–]+\s*", "", ln).strip()
-            if _looks_like_heading(ln) and (not groups or groups[-1]["items"]):
-                groups.append({"title": ln, "items": []})
+            if _looks_like_heading(ln) and (not groups or groups[-1]["raw_lines"]):
+                groups.append({"title": ln, "raw_lines": []})
             else:
                 if not groups:
                     first_title = clean_bullet if len(clean_bullet) <= 72 else f"Page {p_idx}"
-                    groups.append({"title": first_title, "items": []})
+                    groups.append({"title": first_title, "raw_lines": []})
                     if first_title != clean_bullet:
-                        groups[-1]["items"].append(clean_bullet)
+                        groups[-1]["raw_lines"].append(ln)
                 else:
-                    groups[-1]["items"].append(clean_bullet)
+                    groups[-1]["raw_lines"].append(ln)
 
         for g_idx, grp in enumerate(groups, start=1):
             mp_id = f"mp-{len(main_points) + 1}"
-            items = grp["items"] or [grp["title"]]
+            items = _merge_pdf_lines_to_items(grp["raw_lines"]) or [grp["title"]]
             subpoints = [
                 _make_subpoint(
                     mp_id=mp_id,
@@ -908,3 +937,285 @@ def find_points_in_cached_doc(doc_id: str, query: str) -> dict[str, Any] | None:
         "matches_count": len(top_candidates),
         "candidates": top_candidates,
     }
+
+
+def _extract_page_num(text: str) -> int | None:
+    m = re.search(r"\b(?:page|slide|section)\s+(\d+)\b", text or "", re.IGNORECASE)
+    return int(m.group(1)) if m else None
+
+
+def _strip_heading_prefix(text: str) -> str:
+    return re.sub(r"^(?:\d+(?:\.\d+)*[.):]?\s+|unit\s+[ivx0-9]+[:\-\s]+)", "", _clean_line(text), flags=re.I).strip()
+
+
+def _simplify_sentences_to_bullets(sentences: list[str], limit: int = 4, max_chars: int = 128, skip_title: str = "") -> list[str]:
+    """Produce concise, student-friendly bullet points from merged prose sentences."""
+    clean_out: list[str] = []
+    seen: set[str] = set()
+    skip_low = _strip_heading_prefix(skip_title).lower()
+    raw_candidates: list[str] = []
+
+    for s in sentences:
+        txt = _clean_line(s)
+        if not txt or len(txt) < 16:
+            continue
+        if re.search(r"\bpage\s*\|\s*\d+\b", txt, re.IGNORECASE):
+            continue
+        # Strip leading numbered heading like '4. Error Performance in Hopfield Networks ' if stuck onto prose
+        txt = re.sub(r"^\d+(?:\.\d+)*[.)]\s+", "", txt).strip()
+        if skip_low and txt.lower().startswith(skip_low) and len(txt) > len(skip_low) + 15:
+            txt = txt[len(skip_low) :].lstrip(" :.-–—").strip()
+        if skip_low and txt.lower() == skip_low:
+            continue
+
+        raw_parts = re.split(r"(?<!\b\d)(?<!\b\d\d)(?<!\bFig)(?<!\bEq)(?<!\bDr)(?<!\bProf)(?<!\be\.g)(?<!\bi\.e)(?<=[.!?])\s+", txt)
+        for part in raw_parts:
+            p = part.strip()
+            if not p or len(p) < 18:
+                continue
+            if skip_low and p.lower() == skip_low:
+                continue
+            raw_candidates.append(p)
+
+    # Merge tiny (< 38 char) lead-in sentences with the next sentence so no sparse filler bullet appears alone
+    coalesced: list[str] = []
+    i = 0
+    while i < len(raw_candidates):
+        cur = raw_candidates[i]
+        if len(cur) < 38 and i + 1 < len(raw_candidates):
+            coalesced.append(f"{cur} {raw_candidates[i + 1]}")
+            i += 2
+        else:
+            coalesced.append(cur)
+            i += 1
+
+    for p in coalesced:
+        if len(p) > max_chars:
+            sub_parts = [sp.strip() for sp in re.split(r";\s+|,\s+(?=(?:where|which|while|because|and therefore|so that|whereas)\b)", p) if len(sp.strip()) >= 20]
+            pieces = sub_parts if sub_parts else [p]
+        else:
+            pieces = [p]
+
+        for cand in pieces:
+            if len(cand) > max_chars:
+                cand = cand[: max_chars - 3].rsplit(" ", 1)[0].rstrip(" ,;:") + "..."
+            key = cand.lower()
+            if key in seen or any(existing.startswith(key[:40]) or key.startswith(existing[:40]) for existing in seen):
+                continue
+            seen.add(key)
+            clean_out.append(cand)
+            if len(clean_out) >= limit:
+                return clean_out
+    return clean_out
+
+
+def _looks_like_chopped_fragment(text: str) -> bool:
+    t = _clean_line(text)
+    if not t:
+        return True
+    if re.search(r"\b(?:from|to|of|in|on|at|by|for|with|and|or|the|a|an|is|are|was|were|that|which)$", t, re.I):
+        return True
+    return len(t) > 62 and not t.endswith((".", "!", "?"))
+
+
+def enrich_subpoints_for_deck(
+    cached_doc: dict[str, Any],
+    doc_id: str,
+    mp: dict[str, Any],
+    chosen_sps: list[dict[str, Any]],
+) -> list[dict[str, Any]]:
+    """Consolidate 1-line PDF fragments and enrich thin points with simple bullets + related page media."""
+    if not chosen_sps:
+        return []
+
+    media_catalog = cached_doc.get("media", []) or []
+    media_by_page: dict[int, list[dict[str, Any]]] = {}
+    for im in media_catalog:
+        pg = im.get("page_or_slide")
+        if isinstance(pg, int):
+            media_by_page.setdefault(pg, []).append(im)
+
+    # Locate the cached Main Point sibling context (even if user only checked 1 subpoint)
+    cached_mp = next((m for m in cached_doc.get("main_points", []) if m.get("id") == mp.get("id")), mp)
+    mp_title = _clean_line(mp.get("title") or cached_mp.get("title") or "Concept")
+    mp_page = _extract_page_num(mp.get("source_ref") or cached_mp.get("source_ref") or "")
+
+    # Step 1: Merge consecutive single-line wrapped prose subpoints under the same Main Point
+    consolidated: list[dict[str, Any]] = []
+    prose_buf: list[dict[str, Any]] = []
+
+    def flush_prose_buf() -> None:
+        if not prose_buf:
+            return
+        if len(prose_buf) == 1:
+            consolidated.append(dict(prose_buf[0]))
+            prose_buf.clear()
+            return
+        raw_lines = []
+        combined_imgs: list[dict[str, Any]] = []
+        seen_img_names: set[str] = set()
+        any_opted_out = False
+        for item in prose_buf:
+            raw_lines.extend(item.get("bullets") or [item.get("label", "")])
+            for im in item.get("images", []):
+                if im.get("enabled", True) is False:
+                    any_opted_out = True
+                elif im.get("name") and im["name"] not in seen_img_names:
+                    seen_img_names.add(im["name"])
+                    combined_imgs.append(dict(im))
+
+        merged_items = _merge_pdf_lines_to_items(raw_lines)
+        bullets = _simplify_sentences_to_bullets(merged_items, limit=5) or [_clean_line(" ".join(raw_lines))]
+        first_sp = prose_buf[0]
+        consolidated.append(
+            {
+                "id": first_sp.get("id"),
+                "label": mp_title[:58],
+                "slide_title": mp_title,
+                "bullets": bullets,
+                "formula_or_note": first_sp.get("formula_or_note", ""),
+                "images": combined_imgs,
+                "_opted_out_images": any_opted_out and not combined_imgs,
+            }
+        )
+        prose_buf.clear()
+
+    for sp in chosen_sps:
+        b_list = [_clean_line(b) for b in (sp.get("bullets") or []) if _clean_line(b)]
+        lbl = _clean_line(sp.get("slide_title") or sp.get("label") or "")
+        looks_numbered_topic = bool(re.match(r"^(?:\d+(?:\.\d+)*[.)]\s+|unit\s+\d+)", lbl, re.I))
+        is_thin_prose_fragment = len(b_list) <= 1 and len(" ".join(b_list)) <= 125 and not looks_numbered_topic
+        if is_thin_prose_fragment:
+            prose_buf.append(sp)
+        else:
+            flush_prose_buf()
+            consolidated.append(dict(sp))
+    flush_prose_buf()
+
+    # Step 2: Enrich any thin subpoint (< 3 bullets) with simplest explanation + related diagram
+    all_raw_sections = cached_doc.get("raw_sections", []) or []
+    all_cached_mps = cached_doc.get("main_points", []) or []
+
+    enriched_out: list[dict[str, Any]] = []
+    for sp in consolidated:
+        bullets = [_clean_line(b) for b in (sp.get("bullets") or []) if _clean_line(b)]
+        heading = _clean_line(sp.get("slide_title") or sp.get("label") or mp_title)
+        if _looks_like_chopped_fragment(heading) and mp_title and not _looks_like_chopped_fragment(mp_title):
+            heading = mp_title
+        clean_heading = _strip_heading_prefix(heading)
+        note_text = _clean_line(sp.get("formula_or_note", ""))
+        sp_page = _extract_page_num(note_text) or mp_page
+        opted_out_imgs = bool(sp.get("_opted_out_images")) or (
+            bool(sp.get("images")) and all(im.get("enabled", True) is False for im in sp.get("images", []))
+        )
+
+        # Resolve user-enabled explicit images first
+        chosen_img_paths: list[Path] = []
+        for im in sp.get("images", []):
+            if im.get("enabled", True) and im.get("name"):
+                resolved = get_cached_media_path(doc_id, str(im["name"]))
+                if resolved is not None and resolved not in chosen_img_paths:
+                    chosen_img_paths.append(resolved)
+
+        matched_page: int | None = sp_page
+
+        # If bullets are sparse (< 3 points or chopped fragment), expand offline from sibling/topic context
+        if len(bullets) < 3 or sum(len(b) for b in bullets) < 150 or any(_looks_like_chopped_fragment(b) for b in bullets):
+            candidate_lines: list[str] = []
+
+            # Special handling if user checked "UNIT CONTENTS": show actual unit topics clearly
+            if "unit contents" in heading.lower():
+                topic_titles = [
+                    _clean_line(m.get("title", ""))
+                    for m in all_cached_mps[:10]
+                    if m.get("title") and "unit contents" not in m.get("title", "").lower() and "page |" not in m.get("title", "").lower()
+                ]
+                for idx_t, t_name in enumerate(topic_titles[:4], start=1):
+                    candidate_lines.append(f"Topic {idx_t}: {t_name}")
+            else:
+                # 2a) Sibling sub-points in the same Main Point (merged into full complete sentences)
+                sib_lines = []
+                for sib in cached_mp.get("subpoints", []):
+                    sib_lines.extend(sib.get("bullets") or [])
+                merged_sib = _merge_pdf_lines_to_items(sib_lines)
+                candidate_lines.extend(merged_sib)
+
+                # 2b) Search deeper pages/sections matching clean_heading (skipping page 1 TOC lines)
+                if len(candidate_lines) < 3 and clean_heading and len(clean_heading) >= 4:
+                    tokens = [t.lower() for t in re.findall(r"[a-z0-9]+", clean_heading) if len(t) >= 3]
+                    for m in all_cached_mps:
+                        m_head = _clean_line(m.get("title", ""))
+                        if m.get("id") == cached_mp.get("id"):
+                            continue
+                        low_m = m_head.lower()
+                        if clean_heading.lower() in low_m or (tokens and all(tok in low_m for tok in tokens)):
+                            m_lines = []
+                            for ssp in m.get("subpoints", []):
+                                m_lines.extend(ssp.get("bullets") or [])
+                            if len(m_lines) >= 2:
+                                candidate_lines.extend(_merge_pdf_lines_to_items(m_lines))
+                                m_pg = _extract_page_num(m.get("source_ref", ""))
+                                if m_pg and not matched_page:
+                                    matched_page = m_pg
+                                if m.get("images") and not chosen_img_paths and not opted_out_imgs:
+                                    for im in m["images"]:
+                                        if im.get("name"):
+                                            p = get_cached_media_path(doc_id, str(im["name"]))
+                                            if p and p not in chosen_img_paths:
+                                                chosen_img_paths.append(p)
+
+                    if len(candidate_lines) < 3:
+                        for sec in sorted(all_raw_sections, key=lambda s: (s.get("index", 0) == 1, s.get("index", 0))):
+                            sec_text = sec.get("text", "") or ""
+                            low_sec = sec_text.lower()
+                            if clean_heading.lower() in low_sec or (tokens and all(tok in low_sec for tok in tokens)):
+                                sec_lines = [_clean_line(ln) for ln in sec_text.splitlines() if _clean_line(ln)]
+                                merged_sec = _merge_pdf_lines_to_items(sec_lines)
+                                hit_idx = next(
+                                    (i for i, ln in enumerate(merged_sec) if any(tok in ln.lower() for tok in tokens)),
+                                    0,
+                                )
+                                candidate_lines.extend(merged_sec[hit_idx : hit_idx + 12])
+                                if isinstance(sec.get("index"), int):
+                                    matched_page = sec["index"]
+                                if len(candidate_lines) >= 6:
+                                    break
+
+            # Prefer merged complete sentences over raw broken fragment stubs
+            pool = candidate_lines if candidate_lines else bullets
+            max_b_chars = 112 if (chosen_img_paths or matched_page in media_by_page or (cached_mp.get("images") and not opted_out_imgs)) else 138
+            simplified = _simplify_sentences_to_bullets(pool, limit=4, max_chars=max_b_chars, skip_title=heading)
+            if simplified:
+                bullets = simplified
+
+        # Auto-attach related diagram from MP or matched page if none selected and user did not disable it
+        if not chosen_img_paths and not opted_out_imgs:
+            candidate_imgs: list[dict[str, Any]] = list(cached_mp.get("images") or [])
+            if not candidate_imgs and matched_page and matched_page in media_by_page:
+                candidate_imgs = media_by_page[matched_page]
+            elif not candidate_imgs and sp_page and sp_page in media_by_page:
+                candidate_imgs = media_by_page[sp_page]
+            for im in candidate_imgs[:2]:
+                if im.get("name"):
+                    p = get_cached_media_path(doc_id, str(im["name"]))
+                    if p and p not in chosen_img_paths:
+                        chosen_img_paths.append(p)
+
+        # Make sure callout/takeaway note is concise & non-redundant
+        clean_note = note_text
+        if not clean_note or clean_note.startswith(("PDF Page", "Source:")):
+            takeaway_src = bullets[-1] if len(bullets) >= 2 else (clean_heading or heading)
+            clean_note = f"Key Takeaway: {takeaway_src[:110]}"
+
+        enriched_out.append(
+            {
+                "id": sp.get("id"),
+                "label": sp.get("label", heading[:58]),
+                "slide_title": heading if "unit contents" not in heading.lower() else f"Core Topics — {cached_doc.get('title', 'Unit Overview')}",
+                "bullets": bullets[:4] or [heading],
+                "formula_or_note": clean_note,
+                "image_paths": chosen_img_paths,
+            }
+        )
+
+    return enriched_out

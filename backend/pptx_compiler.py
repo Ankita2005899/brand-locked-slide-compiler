@@ -15,6 +15,7 @@ Edge-to-edge 16:9 widescreen composition eliminating floating white boxes and he
 from __future__ import annotations
 
 import math
+from datetime import datetime
 from io import BytesIO
 from pathlib import Path
 from typing import Any
@@ -74,8 +75,8 @@ FOOTER_PT = 11
 
 CHARS_PER_LINE = 84
 MAX_BULLET_CHARS = 240
-MAX_LINES_WITH_CALLOUT = 9
-MAX_LINES_NO_CALLOUT = 12
+MAX_LINES_WITH_CALLOUT = 12
+MAX_LINES_NO_CALLOUT = 15
 
 
 PRESET_THEMES: dict[str, dict[str, Any]] = {
@@ -760,8 +761,8 @@ def compile_lecture_pptx(
         use_summary = True if include_summary is None else include_summary
         bullet_cap = max_bullets_per_slide or 4
     else:
-        use_agenda = True if include_agenda is None else include_agenda
-        use_dividers = True if include_unit_dividers is None else include_unit_dividers
+        use_agenda = False if include_agenda is None else include_agenda
+        use_dividers = False if include_unit_dividers is None else include_unit_dividers
         use_summary = True if include_summary is None else include_summary
         bullet_cap = max_bullets_per_slide or 5
 
@@ -792,135 +793,159 @@ def compile_lecture_pptx(
     )
 
     # ------------------------------------------------------------------
-    # 1. Full-Bleed Executive Cover Slide (rich deep-navy gradient + seamless logo)
+    # 1. Full-Bleed Cover Slide (1 Logo + Learning Focus Title + Professor + Today's Date)
     # ------------------------------------------------------------------
     title_slide = prs.slides.add_slide(blank_layout)
     _add_gradient_bg(title_slide, NAVY_GRAD_START, NAVY_GRAD_END, angle=30.0)
-    # Left & top subtle preset-accented executive bands
-    _add_rect(title_slide, 0, 0, 0.18, SLIDE_HEIGHT_IN, t_primary)
-    _add_rect(title_slide, 0.18, 0, 0.04, SLIDE_HEIGHT_IN, t_tint)
-    _add_rect(title_slide, 0.22, 0, SLIDE_WIDTH_IN - 0.22, 0.08, t_primary)
+    _add_rect(title_slide, 0, 0, 0.22, SLIDE_HEIGHT_IN, t_primary)
+    _add_rect(title_slide, 0.22, 0, 0.04, SLIDE_HEIGHT_IN, t_tint)
+    _add_rect(title_slide, 0.26, 0, SLIDE_WIDTH_IN - 0.26, 0.09, t_primary)
 
-    content_x = 1.05
+    today_display = (lecture_date or "").strip() or datetime.now().strftime("%d %B %Y")
+    content_x = 0.88
+
+    # Top row: Single seamless college logo + Institution / Course badge
     if logo_path and logo_path.exists():
-        _place_logo_seamless(title_slide, logo_path, content_x, 0.85, 1.30, 1.30, align_left=True)
-        _add_textbox(
-            title_slide,
-            content_x + 1.55,
-            1.02,
-            9.6,
-            0.34,
-            inst_name.upper(),
-            font_size=13,
-            bold=True,
-            color=MINT_TEXT_LIGHT,
-            font_name=FONT_HEADING,
-        )
-        _add_textbox(
-            title_slide,
-            content_x + 1.55,
-            1.38,
-            9.6,
-            0.34,
-            department,
-            font_size=13,
-            color=SLATE_LIGHT,
-        )
-        hero_top = 2.55
+        _place_logo_seamless(title_slide, logo_path, content_x, 0.55, 1.38, 1.38, align_left=True)
+        meta_x = content_x + 1.62
     else:
-        _add_textbox(title_slide, content_x, 1.0, 10.5, 0.34, inst_name.upper(), font_size=13, bold=True, color=MINT_TEXT_LIGHT)
-        _add_textbox(title_slide, content_x, 1.36, 10.5, 0.34, department, font_size=13, color=SLATE_LIGHT)
-        hero_top = 2.25
+        meta_x = content_x
 
-    pill_parts = [course_code]
-    if semester:
-        pill_parts.append(semester)
-    pill_parts.append(preset_badges[preset])
-    pill_text = "  •  ".join(pill_parts)
-    pill_w = min(6.4, max(3.6, len(pill_text) * 0.115 + 0.6))
-    _add_rect(title_slide, content_x, hero_top, pill_w, 0.40, t_tint, line_color=t_primary, line_pt=1.0, rounded=True)
     _add_textbox(
         title_slide,
-        content_x + 0.14,
-        hero_top + 0.02,
-        pill_w - 0.28,
-        0.36,
-        pill_text,
-        font_size=11,
+        meta_x,
+        0.72,
+        8.8,
+        0.34,
+        inst_name.upper(),
+        font_size=13,
         bold=True,
-        color=t_dark,
-        valign=MSO_ANCHOR.MIDDLE,
+        color=MINT_TEXT_LIGHT,
+        font_name=FONT_HEADING,
+    )
+    _add_textbox(
+        title_slide,
+        meta_x,
+        1.08,
+        8.8,
+        0.34,
+        f"{department}  •  {course_code}",
+        font_size=13,
+        color=SLATE_LIGHT,
     )
 
+    # Learning Focus Title (fills hero cleanly with what we are going to learn)
+    hero_top = 2.15
+    focus_titles = []
+    for item in all_subpoints:
+        cand_t = (item["sp"].get("slide_title") or item["sp"].get("label") or "").strip()
+        if cand_t and cand_t not in focus_titles:
+            focus_titles.append(cand_t)
+
+    hero_title = deck_title
+    if len(focus_titles) == 1 and deck_title.lower() == course_title.lower():
+        hero_title = focus_titles[0]
+
+    hero_pt = 36 if len(hero_title) <= 58 else 30
     _add_textbox(
         title_slide,
         content_x,
-        hero_top + 0.62,
-        11.2,
-        1.25,
-        deck_title,
-        font_size=TITLE_PT_COVER,
+        hero_top,
+        11.6,
+        1.20,
+        hero_title,
+        font_size=hero_pt,
         bold=True,
         color=CARD_WHITE,
         font_name=FONT_HEADING,
         valign=MSO_ANCHOR.MIDDLE,
     )
-    subtitle_line = (
-        f"{course_title}  —  {len(all_subpoints)} Selected Concept(s)"
-        + (f" + {len(cleaned_custom_bullets)} Custom Note(s)" if cleaned_custom_bullets else "")
-    )
+
+    # Full-page "What We Will Learn" panel filling the lower half cleanly above the footer bar
+    _add_rect(title_slide, content_x, 3.55, 11.6, 2.52, RGBColor(15, 38, 72), line_color=RGBColor(59, 130, 246), line_pt=0.8, rounded=True)
+    _add_rect(title_slide, content_x, 3.55, 0.09, 2.52, t_primary)
     _add_textbox(
         title_slide,
-        content_x,
-        hero_top + 1.94,
+        content_x + 0.28,
+        3.68,
         11.0,
-        0.44,
-        subtitle_line,
-        font_size=17,
-        color=SLATE_LIGHT,
+        0.34,
+        "POINTS WE WILL LEARN IN THIS PRESENTATION",
+        font_size=11,
+        bold=True,
+        color=MINT_TEXT_LIGHT,
+        font_name=FONT_HEADING,
     )
 
-    # Full-bleed bottom metadata bar on cover slide
-    _add_rect(title_slide, 0.22, 6.42, SLIDE_WIDTH_IN - 0.22, 1.08, NAVY_DARK_BAR)
-    _add_rect(title_slide, 0.22, 6.42, SLIDE_WIDTH_IN - 0.22, 0.025, EMERALD_BRIGHT)
+    learn_items = focus_titles[:6] if focus_titles else [hero_title]
+    learn_box = title_slide.shapes.add_textbox(Inches(content_x + 0.28), Inches(4.08), Inches(11.0), Inches(1.88))
+    ltf = learn_box.text_frame
+    ltf.word_wrap = True
+    for l_idx, l_text in enumerate(learn_items):
+        p = ltf.paragraphs[0] if l_idx == 0 else ltf.add_paragraph()
+        p.space_after = Pt(6)
+        r = p.add_run()
+        clipped_l, _ = _truncate_bullet(l_text, 95)
+        r.text = f"▸  {clipped_l}"
+        r.font.name = FONT_BODY
+        r.font.size = Pt(15 if len(learn_items) <= 4 else 13)
+        r.font.color.rgb = CARD_WHITE
+
+    if len(focus_titles) > 6:
+        _add_textbox(
+            title_slide,
+            content_x + 0.28,
+            5.74,
+            11.0,
+            0.26,
+            f"+ {len(focus_titles) - 6} additional topic point(s) included",
+            font_size=11,
+            italic=True,
+            color=SLATE_LIGHT,
+        )
+
+    # Full-bleed bottom metadata bar: Professor Name + Today's Date
+    _add_rect(title_slide, 0.26, 6.28, SLIDE_WIDTH_IN - 0.26, 1.22, NAVY_DARK_BAR)
+    _add_rect(title_slide, 0.26, 6.28, SLIDE_WIDTH_IN - 0.26, 0.03, EMERALD_BRIGHT)
     _add_textbox(
         title_slide,
         content_x,
-        6.58,
-        6.4,
-        0.36,
-        f"Faculty: {faculty_name}",
-        font_size=15,
+        6.46,
+        7.0,
+        0.40,
+        f"Professor: {faculty_name}",
+        font_size=17,
         bold=True,
         color=CARD_WHITE,
     )
     _add_textbox(
         title_slide,
-        7.8,
-        6.58,
-        4.85,
-        0.36,
-        f"Date: {lecture_date.strip() or 'Academic Term'}",
-        font_size=15,
+        7.9,
+        6.46,
+        4.58,
+        0.40,
+        f"Date: {today_display}",
+        font_size=17,
+        bold=True,
         color=MINT_TEXT_LIGHT,
         align=PP_ALIGN.RIGHT,
     )
     _add_textbox(
         title_slide,
         content_x,
-        6.98,
+        6.94,
         11.6,
-        0.30,
-        f"{department} | {course_code} | {primary_topic_label}",
+        0.34,
+        f"{department}  |  {course_code}  |  {preset_badges[preset]}",
         font_size=FOOTER_PT,
         color=SLATE_LIGHT,
     )
     _set_speaker_notes(
         title_slide,
         f"Cover Reference ({preset_badges[preset]})\n"
-        f"Course: {course_code} — {course_title} ({semester})\n"
-        f"Department: {department}\n"
-        f"Faculty: {faculty_name}",
+        f"Title: {hero_title}\n"
+        f"Professor: {faculty_name}\n"
+        f"Date: {today_display}",
     )
 
     footer_slides: list[tuple[Any, str, bool]] = []
@@ -1104,7 +1129,7 @@ def compile_lecture_pptx(
                         raw_bullets,
                         max_bullets_per_slide=bullet_cap,
                         has_callout=show_callout,
-                        chars_per_line=48 if sp_images else CHARS_PER_LINE,
+                        chars_per_line=56 if sp_images else CHARS_PER_LINE,
                     )
 
                     note_parts = [f"Topic: {topic_title} ({preset_badges[preset]})"]
@@ -1133,7 +1158,7 @@ def compile_lecture_pptx(
                             badge_label=sp_label,
                             bullets=b_chunk,
                             start_index=running_idx,
-                            callout_title="Lab Check / Formula" if preset == "lab_briefing" else "Formula / Key Reference",
+                            callout_title="Lab Check / Formula" if preset == "lab_briefing" else ("Formula / Reference" if "=" in formula_or_note else "Key Takeaway"),
                             callout_text=formula_or_note if (show_callout and is_last_page) else "",
                             speaker_notes=full_speaker_note,
                             image_paths=sp_images if page_idx == 0 else None,

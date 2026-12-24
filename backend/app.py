@@ -7,6 +7,7 @@ import json
 import re
 import tempfile
 import uuid
+from datetime import datetime
 from email.parser import BytesParser
 from email.policy import default as email_policy
 from io import BytesIO
@@ -22,6 +23,7 @@ from pydantic import BaseModel, Field
 from assets.generate_logo import generate_college_logo
 from backend.doc_importer import (
     delete_bank_doc,
+    enrich_subpoints_for_deck,
     find_points_in_cached_doc,
     get_cached_media_path,
     import_document_to_cache,
@@ -588,24 +590,7 @@ def generate_deck(payload: GenerateDeckRequest, background_tasks: BackgroundTask
                 if (not selected_set or sp.get("id") in selected_set)
             ]
             if chosen_sps:
-                mapped_sps = []
-                for sp in chosen_sps:
-                    img_paths = []
-                    for im in sp.get("images", []):
-                        if im.get("enabled", True) and im.get("name"):
-                            resolved = get_cached_media_path(payload.doc_id, str(im["name"]))
-                            if resolved is not None:
-                                img_paths.append(resolved)
-                    mapped_sps.append(
-                        {
-                            "id": sp.get("id"),
-                            "label": sp.get("label", "Point"),
-                            "slide_title": sp.get("slide_title") or sp.get("label", "Point"),
-                            "bullets": sp.get("bullets") or [sp.get("label", "Point")],
-                            "formula_or_note": sp.get("formula_or_note", ""),
-                            "image_paths": img_paths,
-                        }
-                    )
+                mapped_sps = enrich_subpoints_for_deck(cached, payload.doc_id, mp, chosen_sps)
                 filtered_topics.append(
                     {
                         "id": mp.get("id"),
@@ -620,7 +605,21 @@ def generate_deck(payload: GenerateDeckRequest, background_tasks: BackgroundTask
 
         course_code = payload.course_code.strip() or cached.get("doc_type", "DOC").upper()
         department = payload.department.strip() or institution.get("department", "Academic Department")
-        lecture_title = payload.custom_title.strip() or cached.get("title", "Imported Lecture")
+        if payload.custom_title.strip():
+            lecture_title = payload.custom_title.strip()
+        else:
+            unique_focus = []
+            for ft in filtered_topics:
+                for sp in ft.get("subpoints", []):
+                    t_cand = (sp.get("slide_title") or ft.get("title") or "").strip()
+                    if t_cand and t_cand not in unique_focus:
+                        unique_focus.append(t_cand)
+            if len(unique_focus) == 1:
+                lecture_title = unique_focus[0]
+            elif len(unique_focus) == 2:
+                lecture_title = f"{unique_focus[0]} & {unique_focus[1]}"
+            else:
+                lecture_title = cached.get("title", "Imported Lecture")
         course = {
             "course_code": course_code,
             "title": lecture_title,
@@ -676,13 +675,22 @@ def generate_deck(payload: GenerateDeckRequest, background_tasks: BackgroundTask
     else:
         raise HTTPException(status_code=400, detail="Provide either 'topic_id' or 'doc_id'.")
 
+    raw_date = (payload.lecture_date or "").strip()
+    if not raw_date:
+        formatted_date = datetime.now().strftime("%d %B %Y")
+    else:
+        try:
+            formatted_date = datetime.strptime(raw_date[:10], "%Y-%m-%d").strftime("%d %B %Y")
+        except ValueError:
+            formatted_date = raw_date
+
     pptx_stream = compile_lecture_pptx(
         institution=institution,
         course=course,
         selected_units=selected_units,
         lecture_title=lecture_title,
         instructor_name=payload.faculty_name,
-        lecture_date=payload.lecture_date,
+        lecture_date=formatted_date,
         logo_path=LOGO_PATH,
         deck_preset=payload.deck_preset,
         custom_notes=payload.custom_notes,

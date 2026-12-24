@@ -1378,22 +1378,23 @@
         });
       }
 
+      const uniqueFocusTitles = [];
+      chosen.forEach((sp) => {
+        const t = (sp.slide_title || sp.label || "").trim();
+        if (t && !uniqueFocusTitles.includes(t)) uniqueFocusTitles.push(t);
+      });
       const coverTitle =
         els.customDeckTitle.value.trim() ||
-        (isImport ? doc?.title || "Imported Lecture" : data?.title || "Lecture");
-      slides.push({ label: `Cover: ${coverTitle}`, isContent: false });
+        (uniqueFocusTitles.length === 1
+          ? uniqueFocusTitles[0]
+          : uniqueFocusTitles.length === 2
+            ? `${uniqueFocusTitles[0]} & ${uniqueFocusTitles[1]}`
+            : isImport
+              ? doc?.title || "Imported Lecture"
+              : data?.title || "Lecture");
+      slides.push({ label: `Cover: ${coverTitle} (Logo + Prof + Date)`, isContent: false });
 
       if (chosen.length > 0) {
-        if (state.preset === "full_lecture") {
-          slides.push({ label: "Lecture Agenda & Roadmap", isContent: false });
-          slides.push({
-            label: isImport
-              ? `Section Overview: ${doc?.title || "Document"}`
-              : `Unit ${data.unit_number}: ${data.unit_title}`,
-            isContent: false,
-          });
-        }
-
         if (state.preset === "revision") {
           for (let i = 0; i < chosen.length; i += 2) {
             const pair = chosen.slice(i, i + 2);
