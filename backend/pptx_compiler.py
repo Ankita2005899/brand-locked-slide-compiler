@@ -981,6 +981,48 @@ def _render_revision_pair_slide(
     return slide
 
 
+def _add_jump_button(
+    slide: Any,
+    left: float,
+    top: float,
+    width: float,
+    height: float,
+    label: str,
+    target_slide: Any,
+    fill_color: RGBColor,
+    text_color: RGBColor,
+    border_color: RGBColor | None = None,
+    font_size: int = 9,
+) -> Any:
+    """Create a native rounded PowerPoint action button jumping directly to target_slide."""
+    btn = _add_rect(
+        slide,
+        left,
+        top,
+        width,
+        height,
+        fill_color,
+        line_color=border_color,
+        line_pt=0.9 if border_color is not None else 0.0,
+        rounded=True,
+    )
+    tf = btn.text_frame
+    tf.word_wrap = False
+    tf.vertical_anchor = MSO_ANCHOR.MIDDLE
+    tf.margin_left = Inches(0.04)
+    tf.margin_right = Inches(0.04)
+    p = tf.paragraphs[0]
+    p.alignment = PP_ALIGN.CENTER
+    r = p.add_run()
+    r.text = label
+    r.font.name = FONT_HEADING
+    r.font.size = Pt(font_size)
+    r.font.bold = True
+    r.font.color.rgb = text_color
+    btn.click_action.target_slide = target_slide
+    return btn
+
+
 def compile_lecture_pptx(
     institution: dict[str, Any],
     course: dict[str, Any],
@@ -997,6 +1039,7 @@ def compile_lecture_pptx(
     max_bullets_per_slide: int | None = None,
     custom_notes: str = "",
     custom_bullets: list[str] | None = None,
+    include_slide_jumps: bool = False,
 ) -> BytesIO:
     """Compile selected sub-points + optional custom bullets into a full-bleed executive 16:9 .pptx stream."""
     prs = Presentation()
@@ -1185,7 +1228,7 @@ def compile_lecture_pptx(
 
     # Complete Today's Intro Cards: Left = Chapter & Topics Covered | Right = Subtopics Learned Today
     card_top = 2.98
-    card_h = 3.84
+    card_h = 3.36 if include_slide_jumps else 3.84
     left_card_w = 5.78
     right_card_x = 6.72
     right_card_w = SLIDE_WIDTH_IN - MARGIN_X - right_card_x
@@ -1750,6 +1793,40 @@ def compile_lecture_pptx(
                 )
                 break
 
+    # Optional native slide-jump action buttons (enabled only when user selects interactive PPTX option)
+    if include_slide_jumps and total_slides >= 1:
+        cover_s = prs.slides[0]
+        first_content_s = prs.slides[1] if total_slides > 1 else cover_s
+        last_s = prs.slides[-1]
+
+        # Cover Slide: 3 compact jump action buttons neatly below the two intro cards
+        _add_jump_button(
+            cover_s, 6.45, 6.48, 2.02, 0.38, "Topics & Concepts ->", first_content_s,
+            CARD_WHITE, t_dark, border_color=t_primary, font_size=10,
+        )
+        _add_jump_button(
+            cover_s, 8.58, 6.48, 1.98, 0.38, "Key Takeaways ->", last_s,
+            CARD_WHITE, t_dark, border_color=t_primary, font_size=10,
+        )
+        _add_jump_button(
+            cover_s, 10.67, 6.48, 2.06, 0.38, "Start Lecture ->", first_content_s,
+            t_primary, CARD_WHITE, border_color=t_primary, font_size=10,
+        )
+
+        # Content & Closing Slides: compact navigation jump bar in the clear right header-pill row (y=1.61")
+        for s_idx in range(1, total_slides):
+            cur_s = prs.slides[s_idx]
+            prev_s = prs.slides[s_idx - 1]
+            if s_idx < total_slides - 1:
+                next_s = prs.slides[s_idx + 1]
+                _add_jump_button(cur_s, 8.48, 1.61, 0.96, 0.30, "Cover", cover_s, CARD_WHITE, t_dark, border_color=RULE_SUBTLE)
+                _add_jump_button(cur_s, 9.52, 1.61, 0.98, 0.30, "< Prev", prev_s, CARD_WHITE, t_dark, border_color=RULE_SUBTLE)
+                _add_jump_button(cur_s, 10.58, 1.61, 1.00, 0.30, "Next >", next_s, t_primary, CARD_WHITE, border_color=t_primary)
+                _add_jump_button(cur_s, 11.66, 1.61, 1.07, 0.30, "Summary", last_s, t_tint, t_dark, border_color=t_primary)
+            else:
+                _add_jump_button(cur_s, 10.30, 1.61, 1.15, 0.30, "<- Cover", cover_s, CARD_WHITE, t_dark, border_color=RULE_SUBTLE)
+                _add_jump_button(cur_s, 11.53, 1.61, 1.20, 0.30, "< Prev Slide", prev_s, t_primary, CARD_WHITE, border_color=t_primary)
+
     output = BytesIO()
     prs.save(output)
     output.seek(0)
@@ -1770,6 +1847,7 @@ def compile_topic_pptx(
     lecture_date: str = "",
     logo_path: Path | None = None,
     custom_notes: str = "",
+    include_slide_jumps: bool = False,
 ) -> BytesIO:
     """Convenience entry point accepting a single topic, faculty name, selected sub-points, custom bullets, and deck_preset."""
     topic_title = selected_topic.get("title", "Selected Topic")
@@ -1802,4 +1880,5 @@ def compile_topic_pptx(
         deck_preset=deck_preset,
         custom_notes=custom_notes,
         custom_bullets=custom_bullets,
+        include_slide_jumps=include_slide_jumps,
     )

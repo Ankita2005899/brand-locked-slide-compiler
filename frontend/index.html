@@ -252,9 +252,19 @@
               </div>
             </div>
 
-            <button type="button" class="btn btn-primary btn-block" id="btn-generate">
-              Generate Branded PPTX
-            </button>
+            <label style="display:flex;align-items:center;gap:0.5rem;margin-bottom:0.75rem;font-size:0.8rem;font-weight:600;color:var(--brand-text);cursor:pointer;">
+              <input type="checkbox" id="chk-pptx-slide-jumps" />
+              <span>Include Slide-Jump Buttons in PPTX</span>
+            </label>
+
+            <div style="display:flex;flex-direction:column;gap:0.55rem;">
+              <button type="button" class="btn btn-primary btn-block" id="btn-generate">
+                Generate Branded PPTX
+              </button>
+              <button type="button" class="btn btn-secondary btn-block" id="btn-export-html">
+                Export Interactive Deck (HTML)
+              </button>
+            </div>
           </div>
         </div>
       </aside>
@@ -377,7 +387,9 @@
       previewPreset: document.getElementById("preview-preset"),
       slideOrderList: document.getElementById("slide-order-list"),
       lockedFooterPreview: document.getElementById("locked-footer-preview"),
+      chkPptxSlideJumps: document.getElementById("chk-pptx-slide-jumps"),
       btnGenerate: document.getElementById("btn-generate"),
+      btnExportHtml: document.getElementById("btn-export-html"),
       toast: document.getElementById("toast"),
     };
 
@@ -1486,6 +1498,7 @@
         .join("");
 
       els.btnGenerate.disabled = chosenCount === 0;
+      if (els.btnExportHtml) els.btnExportHtml.disabled = chosenCount === 0;
     }
 
     function activateImportedDoc(docData) {
@@ -1831,7 +1844,39 @@
       els.importDepartment,
     ].forEach((input) => input.addEventListener("input", updateSummary));
 
-    els.btnGenerate.addEventListener("click", async () => {
+    function buildDeckPayload(chosenIds) {
+      const isImport = state.mode === "import";
+      const includeJumps = Boolean(els.chkPptxSlideJumps && els.chkPptxSlideJumps.checked);
+      return isImport
+        ? {
+            doc_id: state.importedDoc.doc_id,
+            faculty_name: els.facultyName.value.trim() || "Faculty Member",
+            selected_point_ids: chosenIds,
+            imported_main_points: state.importedDoc.main_points,
+            course_code: els.importCourseCode.value.trim(),
+            department: els.importDepartment.value.trim(),
+            custom_title: els.customDeckTitle.value.trim(),
+            custom_bullets: getCustomBullets(),
+            deck_preset: state.preset,
+            lecture_date: new Date().toISOString().slice(0, 10),
+            custom_notes: els.customNotes.value.trim(),
+            include_slide_jumps: includeJumps,
+          }
+        : {
+            topic_id: state.topicId,
+            faculty_name: els.facultyName.value.trim() || "Faculty Member",
+            selected_point_ids: chosenIds,
+            imported_main_points: state.syllabusMainPoints,
+            custom_title: els.customDeckTitle.value.trim(),
+            custom_bullets: getCustomBullets(),
+            deck_preset: state.preset,
+            lecture_date: new Date().toISOString().slice(0, 10),
+            custom_notes: els.customNotes.value.trim(),
+            include_slide_jumps: includeJumps,
+          };
+    }
+
+    async function runDeckDownload(endpoint, btnEl, busyLabel, defaultLabel, fallbackFilename) {
       const isImport = state.mode === "import";
       const chosenIds = isImport ? Array.from(state.importedSelectedIds) : Array.from(state.selectedPointIds);
       if (!chosenIds.length) {
@@ -1839,41 +1884,15 @@
         return;
       }
 
-      els.btnGenerate.disabled = true;
-      els.btnGenerate.classList.add("is-loading");
-      els.btnGenerate.textContent = "Generating Branded PPTX...";
+      btnEl.disabled = true;
+      btnEl.classList.add("is-loading");
+      btnEl.textContent = busyLabel;
 
       try {
-        const bodyPayload = isImport
-          ? {
-              doc_id: state.importedDoc.doc_id,
-              faculty_name: els.facultyName.value.trim() || "Faculty Member",
-              selected_point_ids: chosenIds,
-              imported_main_points: state.importedDoc.main_points,
-              course_code: els.importCourseCode.value.trim(),
-              department: els.importDepartment.value.trim(),
-              custom_title: els.customDeckTitle.value.trim(),
-              custom_bullets: getCustomBullets(),
-              deck_preset: state.preset,
-              lecture_date: new Date().toISOString().slice(0, 10),
-              custom_notes: els.customNotes.value.trim(),
-            }
-          : {
-              topic_id: state.topicId,
-              faculty_name: els.facultyName.value.trim() || "Faculty Member",
-              selected_point_ids: chosenIds,
-              imported_main_points: state.syllabusMainPoints,
-              custom_title: els.customDeckTitle.value.trim(),
-              custom_bullets: getCustomBullets(),
-              deck_preset: state.preset,
-              lecture_date: new Date().toISOString().slice(0, 10),
-              custom_notes: els.customNotes.value.trim(),
-            };
-
-        const res = await fetch("/api/generate-deck", {
+        const res = await fetch(endpoint, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(bodyPayload),
+          body: JSON.stringify(buildDeckPayload(chosenIds)),
         });
 
         if (!res.ok) {
@@ -1884,12 +1903,12 @@
         const blob = await res.blob();
         const disposition = res.headers.get("Content-Disposition") || "";
         const match = disposition.match(/filename="?([^"]+)"?/i);
-        const filename = match ? match[1] : "SlideVault_Deck.pptx";
+        const filename = match ? match[1] : fallbackFilename;
 
         const resolvedPreset = res.headers.get("X-SlideVault-Preset") || state.preset;
         const resolvedTheme = res.headers.get("X-SlideVault-Theme-Name") || "";
         const resolvedBg = res.headers.get("X-SlideVault-Content-Background") || "";
-        console.info("[SlideVault] Compiled deck", { resolvedPreset, resolvedTheme, resolvedBg, filename });
+        console.info("[SlideVault] Exported deck", { endpoint, resolvedPreset, resolvedTheme, resolvedBg, filename });
 
         const url = URL.createObjectURL(blob);
         const a = document.createElement("a");
@@ -1903,13 +1922,29 @@
         const themeInfo = resolvedTheme ? ` • ${resolvedPreset} (${resolvedTheme}, bg ${resolvedBg})` : "";
         showToast(`Downloaded "${filename}" (${chosenIds.length} sub-points${themeInfo}).`);
       } catch (err) {
-        showToast(`Generation failed: ${err.message}`, true);
+        showToast(`Export failed: ${err.message}`, true);
       } finally {
-        els.btnGenerate.classList.remove("is-loading");
-        els.btnGenerate.disabled = chosenIds.length === 0;
-        els.btnGenerate.textContent = "Generate Branded PPTX";
+        btnEl.classList.remove("is-loading");
+        btnEl.disabled = chosenIds.length === 0;
+        btnEl.textContent = defaultLabel;
       }
+    }
+
+    els.btnGenerate.addEventListener("click", () => {
+      runDeckDownload("/api/generate-deck", els.btnGenerate, "Generating Branded PPTX...", "Generate Branded PPTX", "SlideVault_Deck.pptx");
     });
+
+    if (els.btnExportHtml) {
+      els.btnExportHtml.addEventListener("click", () => {
+        runDeckDownload(
+          "/api/export-interactive-deck",
+          els.btnExportHtml,
+          "Building Interactive HTML...",
+          "Export Interactive Deck (HTML)",
+          "SlideVault_Interactive.html"
+        );
+      });
+    }
 
     loadCatalog();
   </script>

@@ -31,6 +31,7 @@ from backend.doc_importer import (
     load_cached_document,
     save_doc_to_bank_store,
 )
+from backend.interactive_deck import compile_interactive_html
 from backend.point_map import render_point_map_png
 from backend.pptx_compiler import compile_lecture_pptx, compile_topic_pptx, resolve_preset_diagnostics
 
@@ -237,6 +238,7 @@ class GenerateDeckRequest(BaseModel):
     ] = "full_lecture"
     lecture_date: str = Field("", max_length=60)
     custom_notes: str = Field("", max_length=800)
+    include_slide_jumps: bool = False
 
 
 class CompileRequest(BaseModel):
@@ -560,9 +562,10 @@ def get_imported_media(doc_id: str, media_name: str) -> FileResponse:
     return FileResponse(media_path)
 
 
-@app.post("/api/generate-deck")
-def generate_deck(payload: GenerateDeckRequest, background_tasks: BackgroundTasks) -> FileResponse:
-    """Generate a 16:9 .pptx deck from either syllabus topic_id or imported doc_id and stream FileResponse."""
+def _prepare_deck_inputs(
+    payload: GenerateDeckRequest,
+) -> tuple[dict[str, Any], dict[str, Any], list[dict[str, Any]], str, str, str, dict[str, str]]:
+    """Shared tree, media, date, and preset resolution for both PPTX and Interactive HTML exports."""
     bank = _load_bank()
     institution = bank.get("institution", {})
 
@@ -686,10 +689,32 @@ def generate_deck(payload: GenerateDeckRequest, background_tasks: BackgroundTask
             formatted_date = raw_date
 
     preset_diag = resolve_preset_diagnostics(payload.deck_preset)
+    return institution, course, selected_units, lecture_title, formatted_date, course_code, preset_diag
+
+
+def _diagnostic_headers(preset_diag: dict[str, str]) -> dict[str, str]:
+    return {
+        "X-SlideVault-Preset": preset_diag["normalized_preset"],
+        "X-SlideVault-Theme-Name": preset_diag["theme_name"],
+        "X-SlideVault-Cover-Background": preset_diag["cover_background_hex"],
+        "X-SlideVault-Content-Background": preset_diag["content_background_hex"],
+        "X-SlideVault-Accent": preset_diag["accent_hex"],
+        "Access-Control-Expose-Headers": (
+            "X-SlideVault-Preset, X-SlideVault-Theme-Name, X-SlideVault-Cover-Background, "
+            "X-SlideVault-Content-Background, X-SlideVault-Accent, Content-Disposition"
+        ),
+    }
+
+
+@app.post("/api/generate-deck")
+def generate_deck(payload: GenerateDeckRequest, background_tasks: BackgroundTasks) -> FileResponse:
+    """Generate a 16:9 .pptx deck from either syllabus topic_id or imported doc_id and stream FileResponse."""
+    institution, course, selected_units, lecture_title, formatted_date, course_code, preset_diag = _prepare_deck_inputs(payload)
     print(
         f"[SlideVault] /api/generate-deck preset={preset_diag['normalized_preset']} "
         f"theme={preset_diag['theme_name']} cover_bg={preset_diag['cover_background_hex']} "
-        f"content_bg={preset_diag['content_background_hex']} accent={preset_diag['accent_hex']}",
+        f"content_bg={preset_diag['content_background_hex']} accent={preset_diag['accent_hex']} "
+        f"jumps={payload.include_slide_jumps}",
         flush=True,
     )
 
@@ -704,6 +729,7 @@ def generate_deck(payload: GenerateDeckRequest, background_tasks: BackgroundTask
         deck_preset=preset_diag["normalized_preset"],
         custom_notes=payload.custom_notes,
         custom_bullets=payload.custom_bullets,
+        include_slide_jumps=payload.include_slide_jumps,
     )
 
     safe_slug = re.sub(r"[^A-Za-z0-9_-]+", "_", f"{course_code}_{lecture_title}").strip("_")
@@ -718,18 +744,40 @@ def generate_deck(payload: GenerateDeckRequest, background_tasks: BackgroundTask
         path=tmp_path,
         media_type="application/vnd.openxmlformats-officedocument.presentationml.presentation",
         filename=download_name,
-        headers={
-            "X-SlideVault-Preset": preset_diag["normalized_preset"],
-            "X-SlideVault-Theme-Name": preset_diag["theme_name"],
-            "X-SlideVault-Cover-Background": preset_diag["cover_background_hex"],
-            "X-SlideVault-Content-Background": preset_diag["content_background_hex"],
-            "X-SlideVault-Accent": preset_diag["accent_hex"],
-            "Access-Control-Expose-Headers": (
-                "X-SlideVault-Preset, X-SlideVault-Theme-Name, X-SlideVault-Cover-Background, "
-                "X-SlideVault-Content-Background, X-SlideVault-Accent, Content-Disposition"
-            ),
-        },
+        headers=_diagnostic_headers(preset_diag),
     )
+
+
+@app.post("/api/export-interactive-deck")
+def export_interactive_deck(payload: GenerateDeckRequest) -> Response:
+    """Compile a self-contained single-file HTML interactive presentation with embedded media."""
+    institution, course, selected_units, lecture_title, formatted_date, course_code, preset_diag = _prepare_deck_inputs(payload)
+    print(
+        f"[SlideVault] /api/export-interactive-deck preset={preset_diag['normalized_preset']} "
+        f"theme={preset_diag['theme_name']} content_bg={preset_diag['content_background_hex']}",
+        flush=True,
+    )
+
+    html_doc = compile_interactive_html(
+        institution=institution,
+        course=course,
+        selected_units=selected_units,
+        lecture_title=lecture_title,
+        instructor_name=payload.faculty_name,
+        lecture_date=formatted_date,
+        logo_path=LOGO_PATH,
+        deck_preset=preset_diag["normalized_preset"],
+        custom_notes=payload.custom_notes,
+        custom_bullets=payload.custom_bullets,
+    )
+
+    safe_slug = re.sub(r"[^A-Za-z0-9_-]+", "_", f"{course_code}_{lecture_title}").strip("_")
+    download_name = f"{safe_slug[:54] or 'Interactive_Deck'}_Interactive.html"
+    headers = {
+        **_diagnostic_headers(preset_diag),
+        "Content-Disposition": f'attachment; filename="{download_name}"',
+    }
+    return Response(content=html_doc, media_type="text/html; charset=utf-8", headers=headers)
 
 
 @app.post("/api/admin/topic", status_code=201)
