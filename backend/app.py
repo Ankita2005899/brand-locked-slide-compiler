@@ -132,8 +132,8 @@ class CompileRequest(BaseModel):
     include_summary: bool = True
     include_details: bool = True
     max_bullets_per_slide: int = Field(5, ge=3, le=6)
-    custom_notes: str = Field("", max_length=800)
     custom_bullets: list[str] = Field(default_factory=list)
+    custom_notes: str = Field("", max_length=800)
 
 
 # ---------------------------------------------------------------------------

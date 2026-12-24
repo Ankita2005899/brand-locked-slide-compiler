@@ -164,8 +164,8 @@
               </div>
 
               <div class="field">
-                <label for="custom-bullets">Optional Custom Bullets (one per line)</label>
-                <textarea id="custom-bullets" rows="2" placeholder="Optional extra bullet points to include as a faculty slide..."></textarea>
+                <label for="custom-bullets">Optional Custom Bullets (Added as Extra Branded Slide)</label>
+                <textarea id="custom-bullets" rows="2" placeholder="One custom bullet point per line (optional)..."></textarea>
               </div>
 
               <div class="field">
@@ -634,11 +634,11 @@
           include_summary: els.optSummary.checked,
           include_details: els.optDetails.checked,
           max_bullets_per_slide: parseInt(els.maxPerSlide.value, 10) || 5,
-          custom_notes: els.customNotes.value.trim(),
           custom_bullets: els.customBullets.value
             .split(/\r?\n/)
             .map((line) => line.trim())
             .filter(Boolean),
+          custom_notes: els.customNotes.value.trim(),
         };
 
         const res = await fetch("/api/compile", {

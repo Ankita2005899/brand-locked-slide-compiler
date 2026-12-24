@@ -3,10 +3,10 @@
     "name": "Apex Institute of Engineering & Technology",
     "department": "School of Computing & Engineering",
     "tagline": "Brand-Locked Academic Slide System",
-    "primary_color": "#1B365D",
-    "accent_color": "#C59B27",
-    "surface_color": "#F4F6FA",
-    "text_color": "#1E293B",
+    "primary_color": "#2563EB",
+    "accent_color": "#10B981",
+    "surface_color": "#FFFFFF",
+    "text_color": "#0F172A",
     "footer_text": "Apex Institute of Engineering & Technology | Official Lecture Material"
   },
   "courses": [
