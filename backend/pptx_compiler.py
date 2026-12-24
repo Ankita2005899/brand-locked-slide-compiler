@@ -15,6 +15,7 @@ Edge-to-edge 16:9 widescreen composition eliminating floating white boxes and he
 from __future__ import annotations
 
 import math
+from collections import deque
 from datetime import datetime
 from io import BytesIO
 from pathlib import Path
@@ -82,52 +83,88 @@ MAX_LINES_NO_CALLOUT = 15
 PRESET_THEMES: dict[str, dict[str, Any]] = {
     "full_lecture": {
         "label": "FULL LECTURE",
+        "cover_is_light": False,
+        "header_is_light": False,
         "primary": RGBColor(29, 78, 216),             # #1D4ED8
         "dark_heading": RGBColor(15, 41, 74),         # #0F294A
         "soft_tint": RGBColor(239, 246, 255),         # #EFF6FF
         "canvas_bg": RGBColor(248, 250, 252),         # #F8FAFC
         "panel_bg": RGBColor(241, 245, 249),          # #F1F5F9
+        "header_bg": RGBColor(15, 41, 74),            # #0F294A
+        "header_title_fg": RGBColor(255, 255, 255),
+        "header_meta_fg": RGBColor(167, 243, 208),
+        "callout_border": None,
         "cover_grad_start": RGBColor(11, 31, 58),     # #0B1F3A
         "cover_grad_end": RGBColor(30, 58, 138),      # #1E3A8A
+        "cover_bg_solid": RGBColor(11, 31, 58),
         "cover_card_bg": RGBColor(15, 38, 72),        # #0F2648
         "cover_card_border": RGBColor(59, 130, 246),  # #3B82F6
         "cover_bar_bg": RGBColor(8, 23, 46),          # #08172E
         "cover_bar_rule": RGBColor(16, 185, 129),     # #10B981
+        "cover_title_fg": RGBColor(255, 255, 255),
+        "cover_body_fg": RGBColor(255, 255, 255),
+        "cover_sub_fg": RGBColor(203, 213, 225),      # #CBD5E1
         "cover_meta_accent": RGBColor(167, 243, 208), # #A7F3D0
+        "cover_bar_fg": RGBColor(255, 255, 255),
+        "cover_bar_sub_fg": RGBColor(203, 213, 225),
         "cover_card_heading": "POINTS WE WILL LEARN IN THIS PRESENTATION",
         "callout_heading": "KEY TAKEAWAY",
     },
     "revision": {
         "label": "REVISION BRIEF",
+        "cover_is_light": True,
+        "header_is_light": True,
         "primary": RGBColor(180, 83, 9),              # #B45309
-        "dark_heading": RGBColor(69, 26, 3),          # #451A03
-        "soft_tint": RGBColor(255, 251, 235),         # #FFFBEB
-        "canvas_bg": RGBColor(255, 253, 247),         # #FFFDF7
-        "panel_bg": RGBColor(254, 243, 199),          # #FEF3C7
-        "cover_grad_start": RGBColor(44, 18, 4),      # #2C1204
-        "cover_grad_end": RGBColor(120, 53, 15),      # #78350F
-        "cover_card_bg": RGBColor(58, 25, 6),         # #3A1906
-        "cover_card_border": RGBColor(245, 158, 11),  # #F59E0B
-        "cover_bar_bg": RGBColor(29, 10, 2),          # #1D0A02
-        "cover_bar_rule": RGBColor(245, 158, 11),     # #F59E0B
-        "cover_meta_accent": RGBColor(253, 230, 138), # #FDE68A
+        "dark_heading": RGBColor(15, 23, 42),         # #0F172A crisp dark charcoal/slate
+        "soft_tint": RGBColor(254, 243, 199),         # #FEF3C7 soft warm-gold tint
+        "canvas_bg": RGBColor(255, 255, 255),         # #FFFFFF forced pure white
+        "panel_bg": RGBColor(255, 255, 255),          # #FFFFFF pure white panel
+        "header_bg": RGBColor(255, 255, 255),         # #FFFFFF pure white header
+        "header_title_fg": RGBColor(15, 23, 42),      # #0F172A
+        "header_meta_fg": RGBColor(180, 83, 9),       # #B45309
+        "callout_border": RGBColor(180, 83, 9),       # #B45309 amber callout border
+        "cover_grad_start": RGBColor(255, 255, 255),
+        "cover_grad_end": RGBColor(255, 255, 255),
+        "cover_bg_solid": RGBColor(255, 255, 255),    # #FFFFFF pure white cover
+        "cover_card_bg": RGBColor(254, 243, 199),     # #FEF3C7
+        "cover_card_border": RGBColor(180, 83, 9),    # #B45309
+        "cover_bar_bg": RGBColor(254, 243, 199),      # #FEF3C7
+        "cover_bar_rule": RGBColor(180, 83, 9),       # #B45309
+        "cover_title_fg": RGBColor(15, 23, 42),       # #0F172A
+        "cover_body_fg": RGBColor(15, 23, 42),        # #0F172A
+        "cover_sub_fg": RGBColor(71, 85, 105),        # #475569
+        "cover_meta_accent": RGBColor(180, 83, 9),    # #B45309
+        "cover_bar_fg": RGBColor(15, 23, 42),         # #0F172A
+        "cover_bar_sub_fg": RGBColor(71, 85, 105),    # #475569
         "cover_card_heading": "RAPID REVISION FOCUS & KEY CONCEPTS",
         "callout_heading": "EXAM RAPID-RECALL TAKEAWAY",
     },
     "lab_briefing": {
         "label": "LAB BRIEFING",
-        "primary": RGBColor(4, 120, 87),              # #047857
-        "dark_heading": RGBColor(6, 78, 59),          # #064E3B
-        "soft_tint": RGBColor(236, 253, 245),         # #ECFDF5
-        "canvas_bg": RGBColor(244, 251, 247),         # #F4FBF7
-        "panel_bg": RGBColor(230, 247, 239),          # #E6F7EF
-        "cover_grad_start": RGBColor(3, 43, 33),      # #032B21
-        "cover_grad_end": RGBColor(6, 95, 70),        # #065F46
-        "cover_card_bg": RGBColor(6, 59, 45),         # #063B2D
-        "cover_card_border": RGBColor(16, 185, 129),  # #10B981
-        "cover_bar_bg": RGBColor(2, 32, 24),          # #022018
-        "cover_bar_rule": RGBColor(16, 185, 129),     # #10B981
-        "cover_meta_accent": RGBColor(167, 243, 208), # #A7F3D0
+        "cover_is_light": False,
+        "header_is_light": False,
+        "primary": RGBColor(15, 118, 110),            # #0F766E cool teal accent
+        "dark_heading": RGBColor(19, 78, 74),         # #134E4A deep teal heading
+        "soft_tint": RGBColor(240, 253, 244),         # #F0FDF4 soft mint tint
+        "canvas_bg": RGBColor(240, 253, 250),         # #F0FDFA soft slate-teal editorial canvas
+        "panel_bg": RGBColor(230, 250, 245),          # #E6FAF5 cool teal panel
+        "header_bg": RGBColor(19, 78, 74),            # #134E4A
+        "header_title_fg": RGBColor(255, 255, 255),
+        "header_meta_fg": RGBColor(153, 246, 228),    # #99F6E4
+        "callout_border": RGBColor(15, 118, 110),     # #0F766E subtle teal callout border
+        "cover_grad_start": RGBColor(11, 59, 56),     # #0B3B38
+        "cover_grad_end": RGBColor(15, 118, 110),     # #0F766E
+        "cover_bg_solid": RGBColor(11, 59, 56),
+        "cover_card_bg": RGBColor(13, 71, 67),        # #0D4743
+        "cover_card_border": RGBColor(45, 212, 191),  # #2DD4BF
+        "cover_bar_bg": RGBColor(8, 42, 40),          # #082A28
+        "cover_bar_rule": RGBColor(20, 184, 166),     # #14B8A6
+        "cover_title_fg": RGBColor(255, 255, 255),
+        "cover_body_fg": RGBColor(255, 255, 255),
+        "cover_sub_fg": RGBColor(204, 251, 241),      # #CCFBF1
+        "cover_meta_accent": RGBColor(153, 246, 228), # #99F6E4
+        "cover_bar_fg": RGBColor(255, 255, 255),
+        "cover_bar_sub_fg": RGBColor(204, 251, 241),
         "cover_card_heading": "HANDS-ON LAB BRIEFING & OBJECTIVES",
         "callout_heading": "LAB CHECK / KEY TAKEAWAY",
     },
@@ -249,6 +286,67 @@ def _set_speaker_notes(slide: Any, note_text: str) -> None:
     tf.text = (note_text or "").strip()
 
 
+_TRANSPARENT_LOGO_CACHE: dict[tuple[str, int], tuple[bytes, int, int]] = {}
+
+
+def _prepare_transparent_logo(logo_path: Path) -> tuple[BytesIO, int, int] | None:
+    """Strip exterior white/light box padding from logo via edge floodfill and return tight RGBA PNG stream."""
+    try:
+        mtime_ns = logo_path.stat().st_mtime_ns
+        key = (str(logo_path.resolve()), mtime_ns)
+        cached = _TRANSPARENT_LOGO_CACHE.get(key)
+        if cached is not None:
+            raw, w, h = cached
+            return BytesIO(raw), w, h
+
+        with Image.open(logo_path) as src:
+            im = src.convert("RGBA")
+            w, h = im.size
+            if w <= 0 or h <= 0:
+                return None
+            px = im.load()
+
+            def is_outer_white(x: int, y: int) -> bool:
+                r, g, b, a = px[x, y]
+                if a <= 15:
+                    return True
+                return r >= 235 and g >= 235 and b >= 235 and max(r, g, b) - min(r, g, b) <= 18
+
+            visited = [[False] * w for _ in range(h)]
+            q: deque[tuple[int, int]] = deque()
+            for x in range(w):
+                for y in (0, h - 1):
+                    if not visited[y][x] and is_outer_white(x, y):
+                        visited[y][x] = True
+                        q.append((x, y))
+            for y in range(h):
+                for x in (0, w - 1):
+                    if not visited[y][x] and is_outer_white(x, y):
+                        visited[y][x] = True
+                        q.append((x, y))
+
+            while q:
+                cx, cy = q.popleft()
+                r, g, b, _ = px[cx, cy]
+                px[cx, cy] = (r, g, b, 0)
+                for nx, ny in ((cx - 1, cy), (cx + 1, cy), (cx, cy - 1), (cx, cy + 1)):
+                    if 0 <= nx < w and 0 <= ny < h and not visited[ny][nx] and is_outer_white(nx, ny):
+                        visited[ny][nx] = True
+                        q.append((nx, ny))
+
+            bbox = im.getbbox()
+            if bbox:
+                im = im.crop(bbox)
+            out_w, out_h = im.size
+            buf = BytesIO()
+            im.save(buf, format="PNG")
+            raw = buf.getvalue()
+            _TRANSPARENT_LOGO_CACHE[key] = (raw, out_w, out_h)
+            return BytesIO(raw), out_w, out_h
+    except Exception:
+        return None
+
+
 def _place_logo_seamless(
     slide: Any,
     logo_path: Path | None,
@@ -258,8 +356,17 @@ def _place_logo_seamless(
     box_height: float,
     align_left: bool = False,
 ) -> None:
-    """Place transparent college_logo.png seamlessly with zero border or rectangular card frame."""
+    """Place college_logo.png seamlessly with outer white box/border stripped and aspect ratio preserved."""
     if not logo_path or not logo_path.exists():
+        return
+    prepared = _prepare_transparent_logo(logo_path)
+    if prepared is not None:
+        stream, pw, ph = prepared
+        ratio = min(box_width / max(1, pw), box_height / max(1, ph))
+        w, h = pw * ratio, ph * ratio
+        x = box_left if align_left else box_left + (box_width - w) / 2
+        y = box_top + (box_height - h) / 2
+        slide.shapes.add_picture(stream, Inches(x), Inches(y), width=Inches(w), height=Inches(h))
         return
     w, h = _fit_image_box(logo_path, box_width, box_height)
     x = box_left if align_left else box_left + (box_width - w) / 2
@@ -275,12 +382,13 @@ def _add_content_chrome(
     accent_color: RGBColor = ROYAL_BLUE,
     theme: dict[str, Any] | None = None,
 ) -> None:
-    """Mode-aware canvas background, dark header bar, borderless logo, and left vertical accent stripe."""
+    """Mode-aware canvas background, clean header bar, borderless logo, and left vertical accent stripe."""
     t = theme or PRESET_THEMES["full_lecture"]
-    canvas_bg = t.get("canvas_bg", SLATE_CANVAS)
-    header_bg = t.get("dark_heading", NAVY_HEADING)
-    line_accent = t.get("primary", accent_color)
-    meta_accent = t.get("cover_meta_accent", MINT_TEXT_LIGHT)
+    canvas_bg = t["canvas_bg"]
+    header_bg = t["header_bg"]
+    line_accent = t["primary"]
+    header_title_fg = t["header_title_fg"]
+    header_meta_fg = t["header_meta_fg"]
 
     _add_rect(slide, 0, 0, SLIDE_WIDTH_IN, SLIDE_HEIGHT_IN, canvas_bg)
     _add_rect(slide, 0, 0, SLIDE_WIDTH_IN, HEADER_H, header_bg)
@@ -296,7 +404,7 @@ def _add_content_chrome(
         institution_name.upper(),
         font_size=9,
         bold=True,
-        color=meta_accent,
+        color=header_meta_fg,
         font_name=FONT_HEADING,
     )
     _add_textbox(
@@ -308,7 +416,7 @@ def _add_content_chrome(
         breadcrumb,
         font_size=12,
         bold=True,
-        color=CARD_WHITE,
+        color=header_title_fg,
         font_name=FONT_HEADING,
     )
     _place_logo_seamless(slide, logo_path, SLIDE_WIDTH_IN - MARGIN_X - 0.56, 0.07, 0.56, 0.56)
@@ -613,7 +721,16 @@ def _render_bullet_card_slide(
     if has_callout:
         bar_left = 0.10
         bar_w = (split_x - bar_left) if has_images else (SLIDE_WIDTH_IN - bar_left)
-        _add_rect(slide, bar_left, callout_top, bar_w, callout_h, t_tint)
+        _add_rect(
+            slide,
+            bar_left,
+            callout_top,
+            bar_w,
+            callout_h,
+            t_tint,
+            line_color=t.get("callout_border"),
+            line_pt=0.9,
+        )
         _add_rect(slide, bar_left, callout_top, 0.08, callout_h, t_primary)
         _add_textbox(
             slide,
@@ -839,12 +956,15 @@ def compile_lecture_pptx(
     # 1. Full-Bleed Cover Slide (Shared Grammar + Mode Background & Accent)
     # ------------------------------------------------------------------
     title_slide = prs.slides.add_slide(blank_layout)
-    _add_gradient_bg(
-        title_slide,
-        theme["cover_grad_start"],
-        theme["cover_grad_end"],
-        angle=30.0,
-    )
+    if theme.get("cover_is_light"):
+        _add_rect(title_slide, 0, 0, SLIDE_WIDTH_IN, SLIDE_HEIGHT_IN, theme["cover_bg_solid"])
+    else:
+        _add_gradient_bg(
+            title_slide,
+            theme["cover_grad_start"],
+            theme["cover_grad_end"],
+            angle=30.0,
+        )
     _add_rect(title_slide, 0, 0, 0.22, SLIDE_HEIGHT_IN, t_primary)
     _add_rect(title_slide, 0.22, 0, 0.04, SLIDE_HEIGHT_IN, t_tint)
     _add_rect(title_slide, 0.26, 0, SLIDE_WIDTH_IN - 0.26, 0.09, t_primary)
@@ -852,6 +972,11 @@ def compile_lecture_pptx(
     today_display = (lecture_date or "").strip() or datetime.now().strftime("%d %B %Y")
     content_x = 0.88
     cover_meta_accent = theme["cover_meta_accent"]
+    cover_title_fg = theme["cover_title_fg"]
+    cover_body_fg = theme["cover_body_fg"]
+    cover_sub_fg = theme["cover_sub_fg"]
+    cover_bar_fg = theme["cover_bar_fg"]
+    cover_bar_sub_fg = theme["cover_bar_sub_fg"]
 
     # Top row: Single seamless college logo + Institution / Course badge
     if logo_path and logo_path.exists():
@@ -880,7 +1005,7 @@ def compile_lecture_pptx(
         0.34,
         f"{department}  •  {course_code}",
         font_size=13,
-        color=SLATE_LIGHT,
+        color=cover_sub_fg,
     )
 
     # Learning Focus Title (fills hero cleanly with what we are going to learn)
@@ -905,7 +1030,7 @@ def compile_lecture_pptx(
         hero_title,
         font_size=hero_pt,
         bold=True,
-        color=CARD_WHITE,
+        color=cover_title_fg,
         font_name=FONT_HEADING,
         valign=MSO_ANCHOR.MIDDLE,
     )
@@ -919,7 +1044,7 @@ def compile_lecture_pptx(
         2.52,
         theme["cover_card_bg"],
         line_color=theme["cover_card_border"],
-        line_pt=0.8,
+        line_pt=1.0 if theme.get("cover_is_light") else 0.8,
         rounded=True,
     )
     _add_rect(title_slide, content_x, 3.55, 0.09, 2.52, t_primary)
@@ -948,7 +1073,7 @@ def compile_lecture_pptx(
         r.text = f"▸  {clipped_l}"
         r.font.name = FONT_BODY
         r.font.size = Pt(15 if len(learn_items) <= 4 else 13)
-        r.font.color.rgb = CARD_WHITE
+        r.font.color.rgb = cover_body_fg
 
     if len(focus_titles) > 6:
         _add_textbox(
@@ -960,7 +1085,7 @@ def compile_lecture_pptx(
             f"+ {len(focus_titles) - 6} additional topic point(s) included",
             font_size=11,
             italic=True,
-            color=SLATE_LIGHT,
+            color=cover_sub_fg,
         )
 
     # Full-bleed bottom metadata band: Professor left | Date + Mode label right
@@ -975,7 +1100,7 @@ def compile_lecture_pptx(
         f"Professor: {faculty_name}",
         font_size=17,
         bold=True,
-        color=CARD_WHITE,
+        color=cover_bar_fg,
     )
     _add_textbox(
         title_slide,
@@ -998,7 +1123,7 @@ def compile_lecture_pptx(
         0.34,
         f"{department}  |  {course_code}",
         font_size=FOOTER_PT,
-        color=SLATE_LIGHT,
+        color=cover_bar_sub_fg,
     )
     _set_speaker_notes(
         title_slide,
