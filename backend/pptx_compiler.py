@@ -122,7 +122,7 @@ PRESET_THEMES: dict[str, dict[str, Any]] = {
         "header_is_light": True,
         "primary": RGBColor(180, 83, 9),              # #B45309
         "dark_heading": RGBColor(15, 23, 42),         # #0F172A crisp dark charcoal/slate
-        "soft_tint": RGBColor(254, 243, 199),         # #FEF3C7 soft warm-gold tint
+        "soft_tint": RGBColor(255, 251, 235),         # #FFFBEB soft warm cream-amber tint
         "canvas_bg": RGBColor(255, 255, 255),         # #FFFFFF forced pure white
         "panel_bg": RGBColor(255, 255, 255),          # #FFFFFF pure white panel
         "header_bg": RGBColor(255, 255, 255),         # #FFFFFF pure white header
@@ -132,9 +132,9 @@ PRESET_THEMES: dict[str, dict[str, Any]] = {
         "cover_grad_start": RGBColor(255, 255, 255),
         "cover_grad_end": RGBColor(255, 255, 255),
         "cover_bg_solid": RGBColor(255, 255, 255),    # #FFFFFF pure white cover
-        "cover_card_bg": RGBColor(254, 243, 199),     # #FEF3C7
+        "cover_card_bg": RGBColor(255, 251, 235),     # #FFFBEB
         "cover_card_border": RGBColor(180, 83, 9),    # #B45309
-        "cover_bar_bg": RGBColor(254, 243, 199),      # #FEF3C7
+        "cover_bar_bg": RGBColor(255, 251, 235),      # #FFFBEB
         "cover_bar_rule": RGBColor(180, 83, 9),       # #B45309
         "cover_title_fg": RGBColor(15, 23, 42),       # #0F172A
         "cover_body_fg": RGBColor(15, 23, 42),        # #0F172A
@@ -399,6 +399,13 @@ def _place_logo_seamless(
     slide.shapes.add_picture(str(logo_path), Inches(x), Inches(y), width=Inches(w), height=Inches(h))
 
 
+def _set_slide_bg(slide: Any, color: RGBColor) -> None:
+    """Explicitly set native slide.background fill color so no slide inherits stale master white/tint."""
+    fill = slide.background.fill
+    fill.solid()
+    fill.fore_color.rgb = color
+
+
 def _add_content_chrome(
     slide: Any,
     logo_path: Path | None,
@@ -407,7 +414,7 @@ def _add_content_chrome(
     accent_color: RGBColor = ROYAL_BLUE,
     theme: dict[str, Any] | None = None,
 ) -> None:
-    """Mode-aware canvas background, clean header bar, borderless logo, and left vertical accent stripe."""
+    """Mode-aware slide background + canvas rect, clean header bar, borderless logo, and left vertical accent stripe."""
     t = theme or PRESET_THEMES["lecture"]
     canvas_bg = t["canvas_bg"]
     header_bg = t["header_bg"]
@@ -415,6 +422,7 @@ def _add_content_chrome(
     header_title_fg = t["header_title_fg"]
     header_meta_fg = t["header_meta_fg"]
 
+    _set_slide_bg(slide, canvas_bg)
     _add_rect(slide, 0, 0, SLIDE_WIDTH_IN, SLIDE_HEIGHT_IN, canvas_bg)
     _add_rect(slide, 0, 0, SLIDE_WIDTH_IN, HEADER_H, header_bg)
     _add_rect(slide, 0, HEADER_H, SLIDE_WIDTH_IN, HEADER_RULE_H, line_accent)
@@ -738,7 +746,7 @@ def _render_bullet_card_slide(
             row_h,
             bullet_text,
             font_size=body_pt,
-            color=TEXT_BODY,
+            color=t_dark if t.get("header_is_light") else TEXT_BODY,
             valign=MSO_ANCHOR.MIDDLE,
         )
 
@@ -988,6 +996,7 @@ def compile_lecture_pptx(
     # 1. Full-Bleed Cover Slide (Shared Grammar + Mode Background & Accent)
     # ------------------------------------------------------------------
     title_slide = prs.slides.add_slide(blank_layout)
+    _set_slide_bg(title_slide, theme["cover_bg_solid"])
     if theme.get("cover_is_light"):
         _add_rect(title_slide, 0, 0, SLIDE_WIDTH_IN, SLIDE_HEIGHT_IN, theme["cover_bg_solid"])
     else:
@@ -1267,6 +1276,7 @@ def compile_lecture_pptx(
 
         if use_dividers:
             div_slide = prs.slides.add_slide(blank_layout)
+            _set_slide_bg(div_slide, theme["cover_bg_solid"])
             _add_gradient_bg(div_slide, theme["cover_grad_start"], theme["cover_grad_end"], angle=25.0)
             _add_rect(div_slide, 0, 0, 0.16, SLIDE_HEIGHT_IN, t_primary)
             _place_logo_seamless(div_slide, logo_path, SLIDE_WIDTH_IN - MARGIN_X - 0.72, 0.45, 0.72, 0.72)
@@ -1492,7 +1502,7 @@ def compile_lecture_pptx(
                 r.text = f"■  {sp.get('slide_title') or sp.get('label', '')}"
             r.font.name = FONT_BODY
             r.font.size = Pt(BODY_PT_COMPACT)
-            r.font.color.rgb = TEXT_BODY
+            r.font.color.rgb = t_dark if theme.get("header_is_light") else TEXT_BODY
 
         _add_textbox(
             sum_slide,
