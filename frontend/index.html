@@ -32,27 +32,65 @@
 
   <main class="container">
     <div class="slidevault-grid">
-      <!-- Left Panel: Course -> Unit -> Topic, Search, Faculty, Presets, Counter -->
+      <!-- Left Panel (Column 1): Mode Tabs, Course/Unit/Topic OR Offline Doc Importer, Faculty, Presets -->
       <aside>
         <div class="card">
           <div class="card-header">
-            <h2>1. Lecture Controls</h2>
+            <h2>1. Lecture Source</h2>
             <span class="muted" id="course-code-badge">--</span>
           </div>
           <div class="card-body">
-            <div class="field">
-              <label for="course-select">Course</label>
-              <select id="course-select"></select>
+            <div class="mode-tabs" role="tablist" aria-label="Content Source">
+              <button type="button" class="mode-tab active" id="tab-syllabus" role="tab" aria-selected="true">Syllabus Bank</button>
+              <button type="button" class="mode-tab" id="tab-import" role="tab" aria-selected="false">Import Doc</button>
             </div>
 
-            <div class="field">
-              <label for="unit-select">Unit</label>
-              <select id="unit-select"></select>
+            <!-- Mode A: Syllabus Bank (syllabus_bank.json) -->
+            <div id="panel-syllabus">
+              <div class="field">
+                <label for="course-select">Course</label>
+                <select id="course-select"></select>
+              </div>
+              <div class="field">
+                <label for="unit-select">Unit</label>
+                <select id="unit-select"></select>
+              </div>
+              <div class="field">
+                <label for="topic-select">Topic</label>
+                <select id="topic-select"></select>
+              </div>
             </div>
 
-            <div class="field">
-              <label for="topic-select">Topic</label>
-              <select id="topic-select"></select>
+            <!-- Mode B: Offline Document Importer (.pptx, .pdf, .docx, .md) -->
+            <div id="panel-import" style="display:none;">
+              <div class="doc-import-box" id="doc-dropzone">
+                <div style="font-size:0.86rem;font-weight:700;color:var(--brand-primary);margin-bottom:0.3rem;">
+                  Import Local Lecture Document
+                </div>
+                <div class="muted" style="font-size:0.77rem;margin-bottom:0.65rem;">
+                  Supports <code>.pptx</code>, <code>.pdf</code>, <code>.docx</code>, <code>.md</code> (100% offline)
+                </div>
+                <input type="file" id="doc-file-input" accept=".pptx,.pdf,.docx,.md" style="margin-bottom:0.65rem;" />
+                <button type="button" class="btn btn-primary btn-sm btn-block" id="btn-import-doc">
+                  Parse Document into Checkboxes
+                </button>
+              </div>
+
+              <div class="doc-session-pill" id="doc-session-pill" style="display:none;">
+                <span id="doc-session-label">Cached</span>
+                <button type="button" class="btn btn-outline btn-sm" id="btn-inspect-cache">Inspect Source</button>
+              </div>
+
+              <div class="form-row">
+                <div class="field" style="margin-bottom:0.6rem;">
+                  <label for="import-course-code">Course Code</label>
+                  <input type="text" id="import-course-code" value="LEC101" placeholder="e.g., CS301" />
+                </div>
+                <div class="field" style="margin-bottom:0.6rem;">
+                  <label for="import-department">Department</label>
+                  <input type="text" id="import-department" value="Department of CSE" placeholder="Department" />
+                </div>
+              </div>
             </div>
 
             <div class="field">
@@ -82,13 +120,13 @@
         </div>
       </aside>
 
-      <!-- Center Main Area: Sub-point Checkbox Cards + Optional Custom Slide -->
+      <!-- Center Main Area (Column 2): Syllabus Cards OR Collapsible Imported Main Points + Inline Edit -->
       <section>
         <div class="card">
           <div class="card-header">
             <div>
               <h2 id="topic-heading">2. Select Sub-point Slides</h2>
-              <div class="muted" id="topic-objective" style="margin-top:0.18rem;">Choose a topic from the left panel.</div>
+              <div class="muted" id="topic-objective" style="margin-top:0.18rem;">Choose a topic or import a local document.</div>
             </div>
             <div class="toolbar-group">
               <button type="button" class="btn btn-outline btn-sm" id="btn-select-all">Select All</button>
@@ -96,9 +134,11 @@
             </div>
           </div>
           <div class="card-body">
-            <div class="subpoint-list" id="subpoint-cards" style="margin-left:0;">
+            <div id="subpoint-cards">
               <p class="muted">Loading syllabus catalog...</p>
             </div>
+            <div id="imported-media-area" style="display:none;"></div>
+            <div id="raw-inspect-area" class="raw-inspect-box" style="display:none;"></div>
           </div>
         </div>
 
@@ -110,7 +150,7 @@
           <div class="card-body">
             <div class="field">
               <label for="custom-deck-title">Custom Deck Title Override (Optional)</label>
-              <input type="text" id="custom-deck-title" placeholder="Leave blank to use selected Topic title" />
+              <input type="text" id="custom-deck-title" placeholder="Leave blank to use Topic / Imported Document title" />
             </div>
             <div class="field">
               <label for="custom-bullets">Custom Slide Bullet Points (One bullet per line)</label>
@@ -124,7 +164,7 @@
         </details>
       </section>
 
-      <!-- Right Summary Card: Live Mini-Preview of Slide Order & Generate CTA -->
+      <!-- Right Summary Card (Column 3): Live Mini-Preview of Slide Order & Generate CTA -->
       <aside class="sticky-panel slidevault-summary">
         <div class="card">
           <div class="card-header">
@@ -177,12 +217,18 @@
     };
 
     const state = {
+      mode: "syllabus", // "syllabus" | "import"
       catalog: null,
       courseId: null,
       unitId: null,
       topicId: null,
       topicPayload: null,
       selectedPointIds: new Set(),
+      importedDoc: null,
+      importedSelectedIds: new Set(),
+      editingSubpointId: null,
+      editingMainPointId: null,
+      inspectOpen: false,
       preset: "full_lecture",
       filterText: "",
       toastTimer: null,
@@ -192,6 +238,18 @@
       navLogo: document.getElementById("nav-logo"),
       navInstSubtitle: document.getElementById("nav-inst-subtitle"),
       courseCodeBadge: document.getElementById("course-code-badge"),
+      tabSyllabus: document.getElementById("tab-syllabus"),
+      tabImport: document.getElementById("tab-import"),
+      panelSyllabus: document.getElementById("panel-syllabus"),
+      panelImport: document.getElementById("panel-import"),
+      docDropzone: document.getElementById("doc-dropzone"),
+      docFileInput: document.getElementById("doc-file-input"),
+      btnImportDoc: document.getElementById("btn-import-doc"),
+      docSessionPill: document.getElementById("doc-session-pill"),
+      docSessionLabel: document.getElementById("doc-session-label"),
+      btnInspectCache: document.getElementById("btn-inspect-cache"),
+      importCourseCode: document.getElementById("import-course-code"),
+      importDepartment: document.getElementById("import-department"),
       courseSelect: document.getElementById("course-select"),
       unitSelect: document.getElementById("unit-select"),
       topicSelect: document.getElementById("topic-select"),
@@ -202,6 +260,8 @@
       topicHeading: document.getElementById("topic-heading"),
       topicObjective: document.getElementById("topic-objective"),
       subpointCards: document.getElementById("subpoint-cards"),
+      importedMediaArea: document.getElementById("imported-media-area"),
+      rawInspectArea: document.getElementById("raw-inspect-area"),
       btnSelectAll: document.getElementById("btn-select-all"),
       btnClearAll: document.getElementById("btn-clear-all"),
       customSlideIndicator: document.getElementById("custom-slide-indicator"),
@@ -247,11 +307,6 @@
       return (course?.units || []).find((u) => u.id === state.unitId) || null;
     }
 
-    function getTopicMeta() {
-      const unit = getUnit();
-      return (unit?.topics || []).find((t) => t.id === state.topicId) || null;
-    }
-
     function getCustomBullets() {
       return els.customBullets.value
         .split(/\r?\n/)
@@ -259,10 +314,37 @@
         .filter(Boolean);
     }
 
+    function switchMode(mode) {
+      state.mode = mode;
+      const isSyllabus = mode === "syllabus";
+      els.tabSyllabus.classList.toggle("active", isSyllabus);
+      els.tabSyllabus.setAttribute("aria-selected", String(isSyllabus));
+      els.tabImport.classList.toggle("active", !isSyllabus);
+      els.tabImport.setAttribute("aria-selected", String(!isSyllabus));
+      els.panelSyllabus.style.display = isSyllabus ? "block" : "none";
+      els.panelImport.style.display = isSyllabus ? "none" : "block";
+
+      if (isSyllabus) {
+        els.importedMediaArea.style.display = "none";
+        els.rawInspectArea.style.display = "none";
+        const course = getCourse();
+        els.courseCodeBadge.textContent = course ? `${course.course_code || course.code} • ${course.semester || ""}` : "--";
+        renderSyllabusCards();
+      } else {
+        els.courseCodeBadge.textContent = state.importedDoc
+          ? `${state.importedDoc.doc_type.toUpperCase()} • ${state.importedDoc.doc_id}`
+          : "Import Doc";
+        renderImportedHierarchy();
+      }
+    }
+
     function applyInstHeader(inst) {
       if (!inst) return;
       els.navInstSubtitle.textContent = `${inst.name || "Institution"} — ${inst.department || ""}`;
       els.previewInst.textContent = (inst.name || "Institution").toUpperCase();
+      if (inst.department) {
+        els.importDepartment.value = inst.department;
+      }
       const logoSrc = `/assets/college_logo.png?t=${Date.now()}`;
       els.navLogo.src = logoSrc;
       els.previewLogo.src = logoSrc;
@@ -294,7 +376,9 @@
       const course = getCourse();
       const units = course?.units || [];
       els.unitSelect.innerHTML = "";
-      els.courseCodeBadge.textContent = course ? `${course.course_code || course.code} • ${course.semester || ""}` : "--";
+      if (state.mode === "syllabus") {
+        els.courseCodeBadge.textContent = course ? `${course.course_code || course.code} • ${course.semester || ""}` : "--";
+      }
       if (!units.length) {
         els.unitSelect.innerHTML = `<option value="">No units in course</option>`;
         state.unitId = null;
@@ -323,7 +407,7 @@
         state.topicId = null;
         state.topicPayload = null;
         state.selectedPointIds.clear();
-        renderSubpointCards();
+        if (state.mode === "syllabus") renderSyllabusCards();
         return;
       }
       topics.forEach((t) => {
@@ -353,13 +437,13 @@
         if (state.selectedPointIds.size === 0 && (data.subpoints || []).length > 0) {
           state.selectedPointIds.add(data.subpoints[0].id);
         }
-        renderSubpointCards();
+        if (state.mode === "syllabus") renderSyllabusCards();
       } catch (err) {
         els.subpointCards.innerHTML = `<p class="muted" style="color:var(--danger);">${escapeHtml(err.message)}</p>`;
       }
     }
 
-    function renderSubpointCards() {
+    function renderSyllabusCards() {
       const data = state.topicPayload;
       if (!data) {
         els.topicHeading.textContent = "2. Select Sub-point Slides";
@@ -389,7 +473,7 @@
         return;
       }
 
-      els.subpointCards.innerHTML = visible
+      els.subpointCards.innerHTML = `<div class="subpoint-list" style="margin-left:0;">` + visible
         .map((sp) => {
           const checked = state.selectedPointIds.has(sp.id);
           const bullets = sp.bullets || [];
@@ -416,14 +500,14 @@
             </div>
           `;
         })
-        .join("");
+        .join("") + `</div>`;
 
       els.subpointCards.querySelectorAll(".subpoint-item").forEach((card) => {
         const spId = card.dataset.spId;
         const toggle = () => {
           if (state.selectedPointIds.has(spId)) state.selectedPointIds.delete(spId);
           else state.selectedPointIds.add(spId);
-          renderSubpointCards();
+          renderSyllabusCards();
         };
         card.addEventListener("click", (e) => {
           if (e.target.classList.contains("sp-checkbox")) return;
@@ -435,23 +519,310 @@
             toggle();
           }
         });
-        const cb = card.querySelector(".sp-checkbox");
-        cb.addEventListener("change", () => {
-          if (cb.checked) state.selectedPointIds.add(spId);
+        card.querySelector(".sp-checkbox").addEventListener("change", (e) => {
+          if (e.target.checked) state.selectedPointIds.add(spId);
           else state.selectedPointIds.delete(spId);
-          renderSubpointCards();
+          renderSyllabusCards();
         });
       });
 
       updateSummary();
     }
 
+    // -----------------------------------------------------------------------
+    // Imported Document Hierarchy in Column 2 (Collapsible Main Points + Inline Edit)
+    // -----------------------------------------------------------------------
+    function renderImportedHierarchy() {
+      const doc = state.importedDoc;
+      if (!doc) {
+        els.topicHeading.textContent = "2. Import a Document (.pptx, .pdf, .docx, .md)";
+        els.topicObjective.textContent = "Choose a local file on the left to parse headings as Main Points and bullets as Sub-points.";
+        els.subpointCards.innerHTML = `<p class="muted">No document imported yet. Use the <strong>Import Doc</strong> panel on the left to load a <code>.pptx</code>, <code>.pdf</code>, <code>.docx</code>, or <code>.md</code> file offline.</p>`;
+        els.importedMediaArea.style.display = "none";
+        updateSummary();
+        return;
+      }
+
+      els.topicHeading.textContent = `${doc.title} (${doc.doc_type.toUpperCase()})`;
+      els.topicObjective.textContent = `Cached ID: ${doc.doc_id} • ${doc.main_points.length} Main Point(s) • Click any card to toggle or Edit inline.`;
+
+      const query = state.filterText.trim().toLowerCase();
+      let html = "";
+
+      (doc.main_points || []).forEach((mp) => {
+        const visibleSubs = (mp.subpoints || []).filter((sp) => {
+          if (!query) return true;
+          return (
+            mp.title.toLowerCase().includes(query) ||
+            (sp.label || "").toLowerCase().includes(query) ||
+            (sp.slide_title || "").toLowerCase().includes(query) ||
+            (sp.bullets || []).some((b) => b.toLowerCase().includes(query))
+          );
+        });
+        if (!visibleSubs.length && query) return;
+
+        const allIds = visibleSubs.map((s) => s.id);
+        const selCount = allIds.filter((id) => state.importedSelectedIds.has(id)).length;
+        const mpChecked = allIds.length > 0 && selCount === allIds.length;
+        const isEditingMp = state.editingMainPointId === mp.id;
+
+        html += `
+          <details class="main-point-card" open data-mp-id="${mp.id}">
+            <summary class="main-point-summary">
+              <div class="main-point-title-row">
+                <input type="checkbox" class="mp-checkbox" data-mp-id="${mp.id}" ${mpChecked ? "checked" : ""} />
+                <span class="unit-badge">${escapeHtml(mp.source_ref || "Section")}</span>
+                ${
+                  isEditingMp
+                    ? `<input type="text" class="mp-title-input" data-mp-id="${mp.id}" value="${escapeHtml(mp.title)}" style="max-width:340px;padding:0.3rem 0.55rem;" />`
+                    : `<strong style="color:var(--brand-text);">${escapeHtml(mp.title)}</strong>`
+                }
+              </div>
+              <div style="display:flex;align-items:center;gap:0.45rem;">
+                <span class="muted">${selCount}/${allIds.length}</span>
+                <button type="button" class="btn btn-outline btn-sm btn-edit-mp" data-mp-id="${mp.id}">${isEditingMp ? "Save" : "Rename"}</button>
+              </div>
+            </summary>
+            <div class="main-point-body">
+              ${visibleSubs
+                .map((sp) => {
+                  const checked = state.importedSelectedIds.has(sp.id);
+                  const bullets = sp.bullets || [];
+                  const isEditingSp = state.editingSubpointId === sp.id;
+                  return `
+                    <div class="subpoint-item ${checked ? "selected" : ""}" data-sp-id="${sp.id}" style="flex-direction:column;">
+                      <div style="display:flex;align-items:flex-start;gap:0.75rem;width:100%;">
+                        <input type="checkbox" class="imp-sp-checkbox" data-sp-id="${sp.id}" ${checked ? "checked" : ""} />
+                        <div style="flex:1;min-width:0;">
+                          <div style="display:flex;justify-content:space-between;align-items:center;gap:0.5rem;flex-wrap:wrap;">
+                            <span class="subpoint-text">${escapeHtml(sp.label)}</span>
+                            <div style="display:flex;align-items:center;gap:0.4rem;">
+                              <span class="bullet-count-pill">${bullets.length} bullet${bullets.length === 1 ? "" : "s"}</span>
+                              <button type="button" class="btn btn-outline btn-sm btn-edit-sp" data-sp-id="${sp.id}">${isEditingSp ? "Close" : "Edit"}</button>
+                            </div>
+                          </div>
+                          <div class="subpoint-detail"><strong>Slide Title:</strong> ${escapeHtml(sp.slide_title || sp.label)}</div>
+                          ${
+                            bullets.length
+                              ? `<div class="subpoint-detail" style="margin-top:0.2rem;">${escapeHtml(bullets[0])}${bullets.length > 1 ? ` (+${bullets.length - 1} more)` : ""}</div>`
+                              : ""
+                          }
+                          ${
+                            sp.formula_or_note
+                              ? `<div class="subpoint-detail" style="color:#065F46;font-weight:600;margin-top:0.2rem;">${escapeHtml(sp.formula_or_note)}</div>`
+                              : ""
+                          }
+                        </div>
+                      </div>
+                      ${
+                        isEditingSp
+                          ? `
+                            <div class="inline-edit-panel" data-edit-sp="${sp.id}">
+                              <div class="form-row" style="margin-bottom:0;">
+                                <input type="text" class="edit-sp-label" value="${escapeHtml(sp.label)}" placeholder="Checkbox label" />
+                                <input type="text" class="edit-sp-title" value="${escapeHtml(sp.slide_title || sp.label)}" placeholder="Slide title" />
+                              </div>
+                              <textarea class="edit-sp-bullets" rows="3" placeholder="One bullet per line">${escapeHtml(bullets.join("\n"))}</textarea>
+                              <input type="text" class="edit-sp-note" value="${escapeHtml(sp.formula_or_note || "")}" placeholder="Optional formula or speaker note" />
+                              <div style="display:flex;justify-content:flex-end;gap:0.45rem;">
+                                <button type="button" class="btn btn-primary btn-sm btn-save-sp" data-sp-id="${sp.id}">Apply Inline Edit</button>
+                              </div>
+                            </div>
+                          `
+                          : ""
+                      }
+                    </div>
+                  `;
+                })
+                .join("")}
+            </div>
+          </details>
+        `;
+      });
+
+      els.subpointCards.innerHTML = html || `<p class="muted">No imported points match "${escapeHtml(state.filterText)}".</p>`;
+
+      // Show extracted media thumbnails if any
+      if (doc.media && doc.media.length > 0) {
+        els.importedMediaArea.style.display = "block";
+        els.importedMediaArea.innerHTML = `
+          <div class="media-strip">
+            <span class="muted" style="width:100%;font-weight:600;">Cached Media Assets (${doc.media.length}):</span>
+            ${doc.media
+              .map(
+                (m) =>
+                  `<a href="${m.url}" target="_blank" title="${escapeHtml(m.name)} (Source ${m.page_or_slide})"><img class="media-thumb" src="${m.url}" alt="${escapeHtml(m.name)}" /></a>`
+              )
+              .join("")}
+          </div>
+        `;
+      } else {
+        els.importedMediaArea.style.display = "none";
+      }
+
+      bindImportedTreeEvents();
+      updateSummary();
+    }
+
+    function bindImportedTreeEvents() {
+      const doc = state.importedDoc;
+      if (!doc) return;
+
+      // Prevent clicking inside summary buttons/checkboxes/inputs from collapsing <details>
+      els.subpointCards.querySelectorAll(".mp-checkbox").forEach((cb) => {
+        const mp = doc.main_points.find((m) => m.id === cb.dataset.mpId);
+        if (mp) {
+          const allIds = mp.subpoints.map((s) => s.id);
+          const sel = allIds.filter((id) => state.importedSelectedIds.has(id)).length;
+          cb.indeterminate = sel > 0 && sel < allIds.length;
+        }
+        cb.addEventListener("click", (e) => e.stopPropagation());
+        cb.addEventListener("change", (e) => {
+          if (!mp) return;
+          mp.subpoints.forEach((sp) => {
+            if (e.target.checked) state.importedSelectedIds.add(sp.id);
+            else state.importedSelectedIds.delete(sp.id);
+          });
+          renderImportedHierarchy();
+        });
+      });
+
+      els.subpointCards.querySelectorAll(".btn-edit-mp").forEach((btn) => {
+        btn.addEventListener("click", (e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          const mpId = btn.dataset.mpId;
+          if (state.editingMainPointId === mpId) {
+            const input = els.subpointCards.querySelector(`.mp-title-input[data-mp-id="${mpId}"]`);
+            const mp = doc.main_points.find((m) => m.id === mpId);
+            if (mp && input && input.value.trim()) {
+              mp.title = input.value.trim();
+            }
+            state.editingMainPointId = null;
+          } else {
+            state.editingMainPointId = mpId;
+          }
+          renderImportedHierarchy();
+        });
+      });
+
+      els.subpointCards.querySelectorAll(".mp-title-input").forEach((inp) => {
+        inp.addEventListener("click", (e) => e.stopPropagation());
+        inp.addEventListener("keydown", (e) => {
+          if (e.key === "Enter") {
+            e.preventDefault();
+            const mp = doc.main_points.find((m) => m.id === inp.dataset.mpId);
+            if (mp && inp.value.trim()) mp.title = inp.value.trim();
+            state.editingMainPointId = null;
+            renderImportedHierarchy();
+          }
+        });
+      });
+
+      els.subpointCards.querySelectorAll(".subpoint-item").forEach((card) => {
+        const spId = card.dataset.spId;
+        card.addEventListener("click", (e) => {
+          if (
+            e.target.closest(".inline-edit-panel") ||
+            e.target.classList.contains("btn-edit-sp") ||
+            e.target.classList.contains("imp-sp-checkbox")
+          ) {
+            return;
+          }
+          if (state.importedSelectedIds.has(spId)) state.importedSelectedIds.delete(spId);
+          else state.importedSelectedIds.add(spId);
+          renderImportedHierarchy();
+        });
+      });
+
+      els.subpointCards.querySelectorAll(".imp-sp-checkbox").forEach((cb) => {
+        cb.addEventListener("change", (e) => {
+          const spId = e.target.dataset.spId;
+          if (e.target.checked) state.importedSelectedIds.add(spId);
+          else state.importedSelectedIds.delete(spId);
+          renderImportedHierarchy();
+        });
+      });
+
+      els.subpointCards.querySelectorAll(".btn-edit-sp").forEach((btn) => {
+        btn.addEventListener("click", (e) => {
+          e.stopPropagation();
+          const spId = btn.dataset.spId;
+          state.editingSubpointId = state.editingSubpointId === spId ? null : spId;
+          renderImportedHierarchy();
+        });
+      });
+
+      els.subpointCards.querySelectorAll(".btn-save-sp").forEach((btn) => {
+        btn.addEventListener("click", (e) => {
+          e.stopPropagation();
+          const spId = btn.dataset.spId;
+          const panel = els.subpointCards.querySelector(`.inline-edit-panel[data-edit-sp="${spId}"]`);
+          if (!panel) return;
+          for (const mp of doc.main_points) {
+            const sp = mp.subpoints.find((s) => s.id === spId);
+            if (sp) {
+              const newLabel = panel.querySelector(".edit-sp-label").value.trim();
+              const newTitle = panel.querySelector(".edit-sp-title").value.trim();
+              const newBullets = panel.querySelector(".edit-sp-bullets").value
+                .split(/\r?\n/)
+                .map((l) => l.trim())
+                .filter(Boolean);
+              const newNote = panel.querySelector(".edit-sp-note").value.trim();
+              if (newLabel) sp.label = newLabel;
+              sp.slide_title = newTitle || sp.label;
+              if (newBullets.length) sp.bullets = newBullets;
+              sp.formula_or_note = newNote;
+              break;
+            }
+          }
+          state.editingSubpointId = null;
+          renderImportedHierarchy();
+          showToast("Inline edit saved & synced to Slide Order Preview.");
+        });
+      });
+    }
+
     function buildSlideOrder() {
-      const data = state.topicPayload;
       const customBullets = getCustomBullets();
-      const chosen = (data?.subpoints || []).filter((sp) => state.selectedPointIds.has(sp.id));
       const slides = [];
 
+      if (state.mode === "import") {
+        const doc = state.importedDoc;
+        const chosen = [];
+        if (doc) {
+          doc.main_points.forEach((mp) => {
+            mp.subpoints.forEach((sp) => {
+              if (state.importedSelectedIds.has(sp.id)) chosen.push({ mp, sp });
+            });
+          });
+        }
+        slides.push({ label: `Title: ${els.customDeckTitle.value.trim() || doc?.title || "Imported Lecture"}`, isContent: false });
+        if (chosen.length > 0) {
+          if (state.preset === "full_lecture") {
+            slides.push({ label: "Lecture Agenda & Roadmap", isContent: false });
+          }
+          const maxBullets = state.preset === "lab_briefing" ? 4 : 5;
+          chosen.forEach(({ sp }) => {
+            const pages = Math.max(1, Math.ceil(((sp.bullets || []).length || 1) / maxBullets));
+            for (let p = 0; p < pages; p += 1) {
+              const suffix = pages > 1 ? ` (cont. ${p + 1}/${pages})` : "";
+              slides.push({ label: `${sp.slide_title || sp.label}${suffix}`, isContent: true });
+            }
+          });
+          if (customBullets.length > 0) {
+            slides.push({ label: `Custom Slide (${customBullets.length} bullets)`, isContent: true });
+          }
+          if (state.preset === "full_lecture" || state.preset === "revision") {
+            slides.push({ label: "Key Takeaways & Q&A", isContent: false });
+          }
+        }
+        return { slides, chosenCount: chosen.length, customCount: customBullets.length };
+      }
+
+      // Syllabus mode
+      const data = state.topicPayload;
+      const chosen = (data?.subpoints || []).filter((sp) => state.selectedPointIds.has(sp.id));
       slides.push({ label: `Title: ${els.customDeckTitle.value.trim() || data?.title || "Lecture"}`, isContent: false });
 
       if (chosen.length > 0) {
@@ -459,7 +830,6 @@
           slides.push({ label: "Lecture Agenda & Roadmap", isContent: false });
           slides.push({ label: `Unit ${data.unit_number}: ${data.unit_title}`, isContent: false });
         }
-
         const maxBullets = state.preset === "lab_briefing" ? 4 : 5;
         chosen.forEach((sp) => {
           const pages = Math.max(1, Math.ceil(((sp.bullets || []).length || 1) / maxBullets));
@@ -468,11 +838,9 @@
             slides.push({ label: `${sp.slide_title || sp.label}${suffix}`, isContent: true });
           }
         });
-
         if (customBullets.length > 0) {
           slides.push({ label: `Custom Slide (${customBullets.length} bullets)`, isContent: true });
         }
-
         if (state.preset === "full_lecture" || state.preset === "revision") {
           slides.push({ label: "Key Takeaways & Q&A", isContent: false });
         }
@@ -482,20 +850,31 @@
     }
 
     function updateSummary() {
-      const data = state.topicPayload;
       const faculty = els.facultyName.value.trim() || "Faculty Member";
       const { slides, chosenCount, customCount } = buildSlideOrder();
 
       els.selectedSlidesBadge.textContent = String(chosenCount + (customCount > 0 ? 1 : 0));
       els.customSlideIndicator.textContent = customCount > 0 ? `${customCount} bullet(s) ready` : "Optional";
 
-      els.previewTitle.textContent = els.customDeckTitle.value.trim() || data?.title || "Topic Title";
-      els.previewCourse.textContent = data ? `${data.course_code} — ${data.course_title}` : "COURSE";
+      if (state.mode === "import") {
+        const doc = state.importedDoc;
+        const code = els.importCourseCode.value.trim() || "DOC";
+        const dept = els.importDepartment.value.trim() || "Academic Department";
+        const title = els.customDeckTitle.value.trim() || doc?.title || "Imported Lecture";
+        els.previewTitle.textContent = title;
+        els.previewCourse.textContent = doc ? `${code} — ${doc.filename}` : "No Document Imported";
+        els.lockedFooterPreview.textContent = `${dept} | ${code} | ${title} | ${faculty}`;
+      } else {
+        const data = state.topicPayload;
+        els.previewTitle.textContent = els.customDeckTitle.value.trim() || data?.title || "Topic Title";
+        els.previewCourse.textContent = data ? `${data.course_code} — ${data.course_title}` : "COURSE";
+        els.lockedFooterPreview.textContent = data
+          ? `${data.department} | ${data.course_code} | ${data.title} | ${faculty}`
+          : `Department | Course Code | Topic | ${faculty}`;
+      }
+
       els.previewFaculty.textContent = faculty;
       els.previewPreset.textContent = PRESET_LABELS[state.preset] || "Full Lecture";
-      els.lockedFooterPreview.textContent = data
-        ? `${data.department} | ${data.course_code} | ${data.title} | ${faculty}`
-        : `Department | Course Code | Topic | ${faculty}`;
 
       els.totalSlidesLabel.textContent = `${slides.length} slide${slides.length === 1 ? "" : "s"}`;
       els.slideOrderList.innerHTML = slides
@@ -512,6 +891,45 @@
       els.btnGenerate.disabled = chosenCount === 0;
     }
 
+    async function handleImportFile(file) {
+      if (!file) return;
+      els.btnImportDoc.disabled = true;
+      els.btnImportDoc.classList.add("is-loading");
+      els.btnImportDoc.textContent = "Parsing Document...";
+
+      const formData = new FormData();
+      formData.append("file", file);
+
+      try {
+        const res = await fetch("/api/import-doc", { method: "POST", body: formData });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.detail || `Import failed (${res.status})`);
+
+        state.importedDoc = data;
+        state.importedSelectedIds.clear();
+        (data.main_points || []).forEach((mp) =>
+          (mp.subpoints || []).forEach((sp) => state.importedSelectedIds.add(sp.id))
+        );
+        state.editingSubpointId = null;
+        state.editingMainPointId = null;
+        state.inspectOpen = false;
+        els.rawInspectArea.style.display = "none";
+
+        els.docSessionPill.style.display = "flex";
+        els.docSessionLabel.textContent = `${data.doc_id} (${data.main_points_count} sections)`;
+        els.courseCodeBadge.textContent = `${data.doc_type.toUpperCase()} • ${data.doc_id}`;
+
+        switchMode("import");
+        showToast(`Imported "${data.filename}" (${data.subpoints_count} selectable sub-points).`);
+      } catch (err) {
+        showToast(`Import failed: ${err.message}`, true);
+      } finally {
+        els.btnImportDoc.classList.remove("is-loading");
+        els.btnImportDoc.disabled = false;
+        els.btnImportDoc.textContent = "Parse Document into Checkboxes";
+      }
+    }
+
     async function loadCatalog() {
       try {
         const res = await fetch("/api/catalog");
@@ -523,6 +941,56 @@
         els.subpointCards.innerHTML = `<p class="muted" style="color:var(--danger);">${escapeHtml(err.message)}</p>`;
       }
     }
+
+    els.tabSyllabus.addEventListener("click", () => switchMode("syllabus"));
+    els.tabImport.addEventListener("click", () => switchMode("import"));
+
+    els.btnImportDoc.addEventListener("click", () => {
+      const file = els.docFileInput.files?.[0];
+      if (!file) {
+        showToast("Choose a .pptx, .pdf, .docx, or .md file first.", true);
+        return;
+      }
+      handleImportFile(file);
+    });
+
+    els.docDropzone.addEventListener("dragover", (e) => {
+      e.preventDefault();
+      els.docDropzone.classList.add("drag-over");
+    });
+    els.docDropzone.addEventListener("dragleave", () => els.docDropzone.classList.remove("drag-over"));
+    els.docDropzone.addEventListener("drop", (e) => {
+      e.preventDefault();
+      els.docDropzone.classList.remove("drag-over");
+      const file = e.dataTransfer?.files?.[0];
+      if (file) {
+        handleImportFile(file);
+      }
+    });
+
+    els.btnInspectCache.addEventListener("click", async () => {
+      if (!state.importedDoc) return;
+      state.inspectOpen = !state.inspectOpen;
+      if (!state.inspectOpen) {
+        els.rawInspectArea.style.display = "none";
+        return;
+      }
+      const res = await fetch(`/api/import-doc/${encodeURIComponent(state.importedDoc.doc_id)}`);
+      if (!res.ok) return;
+      const cached = await res.json();
+      els.rawInspectArea.style.display = "block";
+      els.rawInspectArea.innerHTML =
+        `<strong>Cached Source Sections (${escapeHtml(cached.doc_id)}):</strong>` +
+        (cached.raw_sections || [])
+          .map(
+            (s) =>
+              `<div style="margin-top:0.5rem;padding-top:0.45rem;border-top:1px solid var(--border-soft);">
+                <div><strong>${escapeHtml(s.heading)}</strong></div>
+                <div class="muted" style="white-space:pre-wrap;">${escapeHtml(s.text || "(no body text)")}</div>
+              </div>`
+          )
+          .join("");
+    });
 
     els.courseSelect.addEventListener("change", () => {
       state.courseId = els.courseSelect.value;
@@ -544,7 +1012,8 @@
 
     els.filterInput.addEventListener("input", () => {
       state.filterText = els.filterInput.value;
-      renderSubpointCards();
+      if (state.mode === "import") renderImportedHierarchy();
+      else renderSyllabusCards();
     });
 
     els.presetPills.querySelectorAll(".preset-pill").forEach((pill) => {
@@ -557,21 +1026,40 @@
     });
 
     els.btnSelectAll.addEventListener("click", () => {
-      (state.topicPayload?.subpoints || []).forEach((sp) => state.selectedPointIds.add(sp.id));
-      renderSubpointCards();
+      if (state.mode === "import" && state.importedDoc) {
+        (state.importedDoc.main_points || []).forEach((mp) =>
+          (mp.subpoints || []).forEach((sp) => state.importedSelectedIds.add(sp.id))
+        );
+        renderImportedHierarchy();
+      } else {
+        (state.topicPayload?.subpoints || []).forEach((sp) => state.selectedPointIds.add(sp.id));
+        renderSyllabusCards();
+      }
     });
 
     els.btnClearAll.addEventListener("click", () => {
-      state.selectedPointIds.clear();
-      renderSubpointCards();
+      if (state.mode === "import") {
+        state.importedSelectedIds.clear();
+        renderImportedHierarchy();
+      } else {
+        state.selectedPointIds.clear();
+        renderSyllabusCards();
+      }
     });
 
-    [els.facultyName, els.customDeckTitle, els.customBullets, els.customNotes].forEach((input) => {
-      input.addEventListener("input", updateSummary);
-    });
+    [
+      els.facultyName,
+      els.customDeckTitle,
+      els.customBullets,
+      els.customNotes,
+      els.importCourseCode,
+      els.importDepartment,
+    ].forEach((input) => input.addEventListener("input", updateSummary));
 
     els.btnGenerate.addEventListener("click", async () => {
-      if (!state.topicId || state.selectedPointIds.size === 0) {
+      const isImport = state.mode === "import";
+      const chosenIds = isImport ? Array.from(state.importedSelectedIds) : Array.from(state.selectedPointIds);
+      if (!chosenIds.length) {
         showToast("Please select at least one sub-point slide.", true);
         return;
       }
@@ -581,19 +1069,35 @@
       els.btnGenerate.textContent = "Generating Branded PPTX...";
 
       try {
+        const bodyPayload = isImport
+          ? {
+              doc_id: state.importedDoc.doc_id,
+              faculty_name: els.facultyName.value.trim() || "Faculty Member",
+              selected_point_ids: chosenIds,
+              imported_main_points: state.importedDoc.main_points,
+              course_code: els.importCourseCode.value.trim(),
+              department: els.importDepartment.value.trim(),
+              custom_title: els.customDeckTitle.value.trim(),
+              custom_bullets: getCustomBullets(),
+              deck_preset: state.preset,
+              lecture_date: new Date().toISOString().slice(0, 10),
+              custom_notes: els.customNotes.value.trim(),
+            }
+          : {
+              topic_id: state.topicId,
+              faculty_name: els.facultyName.value.trim() || "Faculty Member",
+              selected_point_ids: chosenIds,
+              custom_title: els.customDeckTitle.value.trim(),
+              custom_bullets: getCustomBullets(),
+              deck_preset: state.preset,
+              lecture_date: new Date().toISOString().slice(0, 10),
+              custom_notes: els.customNotes.value.trim(),
+            };
+
         const res = await fetch("/api/generate-deck", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            topic_id: state.topicId,
-            faculty_name: els.facultyName.value.trim() || "Faculty Member",
-            selected_point_ids: Array.from(state.selectedPointIds),
-            custom_title: els.customDeckTitle.value.trim(),
-            custom_bullets: getCustomBullets(),
-            deck_preset: state.preset,
-            lecture_date: new Date().toISOString().slice(0, 10),
-            custom_notes: els.customNotes.value.trim(),
-          }),
+          body: JSON.stringify(bodyPayload),
         });
 
         if (!res.ok) {
@@ -615,12 +1119,12 @@
         a.remove();
         URL.revokeObjectURL(url);
 
-        showToast(`Downloaded "${filename}" (${state.selectedPointIds.size} sub-points compiled).`);
+        showToast(`Downloaded "${filename}" (${chosenIds.length} sub-points compiled).`);
       } catch (err) {
         showToast(`Generation failed: ${err.message}`, true);
       } finally {
         els.btnGenerate.classList.remove("is-loading");
-        els.btnGenerate.disabled = state.selectedPointIds.size === 0;
+        els.btnGenerate.disabled = chosenIds.length === 0;
         els.btnGenerate.textContent = "Generate Branded PPTX";
       }
     });

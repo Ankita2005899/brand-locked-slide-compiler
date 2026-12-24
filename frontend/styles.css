@@ -1066,3 +1066,151 @@ input[type="checkbox"] {
   color: #991B1B;
   border-color: #FCA5A5;
 }
+
+/* --------------------------------------------------------------------------
+   Document Importer Mode Tabs, Collapsible Main Points & Inline Editor
+   -------------------------------------------------------------------------- */
+.mode-tabs {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.4rem;
+  padding: 0.25rem;
+  background: var(--bg-page);
+  border: 1px solid var(--border-soft);
+  border-radius: var(--radius-md);
+  margin-bottom: 1rem;
+}
+
+.mode-tab {
+  padding: 0.5rem 0.65rem;
+  border: none;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--text-muted);
+  font-family: inherit;
+  font-size: 0.83rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background-color 0.16s ease, color 0.16s ease, box-shadow 0.16s ease;
+}
+
+.mode-tab.active {
+  background: #FFFFFF;
+  color: var(--brand-primary);
+  box-shadow: var(--shadow-sm);
+}
+
+.doc-import-box {
+  border: 2px dashed #BFDBFE;
+  border-radius: var(--radius-md);
+  background: var(--brand-primary-soft);
+  padding: 0.95rem;
+  text-align: center;
+  margin-bottom: 0.9rem;
+  transition: border-color 0.18s ease, background-color 0.18s ease;
+}
+
+.doc-import-box.drag-over {
+  border-color: var(--brand-primary);
+  background: #DBEAFE;
+}
+
+.doc-session-pill {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding: 0.55rem 0.78rem;
+  border-radius: 10px;
+  background: var(--brand-accent-soft);
+  border: 1px solid #A7F3D0;
+  color: #065F46;
+  font-size: 0.78rem;
+  font-weight: 600;
+  margin-bottom: 0.9rem;
+}
+
+.main-point-card {
+  border: 1px solid var(--border-soft);
+  border-radius: var(--radius-lg);
+  background: #FFFFFF;
+  margin-bottom: 1rem;
+  overflow: hidden;
+  box-shadow: var(--shadow-sm);
+  animation: fadeSlideIn 0.24s ease-out both;
+}
+
+.main-point-summary {
+  list-style: none;
+  cursor: pointer;
+  padding: 0.85rem 1.05rem;
+  background: var(--brand-primary-soft);
+  border-bottom: 1px solid var(--border-soft);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.main-point-summary::-webkit-details-marker {
+  display: none;
+}
+
+.main-point-card:not([open]) .main-point-summary {
+  border-bottom: none;
+}
+
+.main-point-title-row {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  flex: 1;
+  min-width: 0;
+}
+
+.main-point-body {
+  padding: 0.95rem 1.05rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+}
+
+.inline-edit-panel {
+  margin-top: 0.6rem;
+  padding: 0.75rem;
+  border-radius: 10px;
+  background: #FFFFFF;
+  border: 1px solid #BFDBFE;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.media-strip {
+  display: flex;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+  margin-top: 0.75rem;
+  padding-top: 0.75rem;
+  border-top: 1px solid var(--border-soft);
+}
+
+.media-thumb {
+  width: 58px;
+  height: 58px;
+  object-fit: cover;
+  border-radius: 8px;
+  border: 1px solid var(--border-soft);
+  background: #FFFFFF;
+}
+
+.raw-inspect-box {
+  margin-top: 0.85rem;
+  padding: 0.85rem;
+  border-radius: var(--radius-md);
+  background: var(--bg-page);
+  border: 1px solid var(--border-soft);
+  font-size: 0.8rem;
+  max-height: 220px;
+  overflow-y: auto;
+}

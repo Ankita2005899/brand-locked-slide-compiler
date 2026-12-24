@@ -1,0 +1,615 @@
+"""Offline-first document-to-checkbox parser and local temp/session cache.
+
+Supports .pptx, .pdf, .docx, and .md files without any network or cloud API calls.
+Parses slide titles / headings into Main Points and bullets / paragraphs into Sub-points,
+and persists parsed sections + extracted media under a local temp cache keyed by doc_id.
+"""
+
+from __future__ import annotations
+
+import json
+import re
+import tempfile
+import uuid
+import xml.etree.ElementTree as ET
+import zipfile
+from datetime import datetime, timezone
+from io import BytesIO
+from pathlib import Path
+from typing import Any
+
+from PIL import Image
+from pptx import Presentation
+from pptx.enum.shapes import MSO_SHAPE_TYPE
+from pypdf import PdfReader
+
+CACHE_ROOT = Path(tempfile.gettempdir()) / "slidevault_doc_cache"
+SUPPORTED_EXTENSIONS = {".pptx", ".pdf", ".docx", ".md"}
+MAX_IMPORT_BYTES = 25 * 1024 * 1024  # 25 MB local safety limit
+
+W_NS = "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}"
+
+
+def _clean_line(text: str) -> str:
+    return re.sub(r"\s+", " ", (text or "")).strip()
+
+
+def _short_label(text: str, max_len: int = 58) -> str:
+    cleaned = _clean_line(text)
+    if len(cleaned) <= max_len:
+        return cleaned
+    cut = cleaned[: max_len - 3].rsplit(" ", 1)[0].rstrip(" ,;:-")
+    return f"{cut or cleaned[: max_len - 3]}..."
+
+
+def _split_into_concise_bullets(text: str, max_bullets: int = 5) -> list[str]:
+    """Split a long paragraph into 1-5 concise bullets; keep short text as a single bullet."""
+    cleaned = _clean_line(text)
+    if not cleaned:
+        return []
+    if len(cleaned) <= 130:
+        return [cleaned]
+    sentences = [s.strip() for s in re.split(r"(?<=[.!?])\s+", cleaned) if s.strip()]
+    if len(sentences) > 1:
+        return sentences[:max_bullets]
+    # Split long single clause at semicolons/commas if needed
+    parts = [p.strip() for p in re.split(r"[;]\s+", cleaned) if p.strip()]
+    return parts[:max_bullets] if len(parts) > 1 else [cleaned]
+
+
+def _make_subpoint(
+    mp_id: str,
+    idx: int,
+    label_source: str,
+    bullets: list[str],
+    formula_or_note: str = "",
+    default_selected: bool = True,
+) -> dict[str, Any]:
+    clean_bullets = [_clean_line(b) for b in bullets if _clean_line(b)]
+    if not clean_bullets and _clean_line(label_source):
+        clean_bullets = [_clean_line(label_source)]
+    return {
+        "id": f"{mp_id}-sp-{idx}",
+        "label": _short_label(label_source or (clean_bullets[0] if clean_bullets else f"Point {idx}")),
+        "slide_title": _clean_line(label_source) or f"Point {idx}",
+        "bullets": clean_bullets[:5],
+        "formula_or_note": _clean_line(formula_or_note),
+        "default_selected": default_selected,
+    }
+
+
+def _save_media_bytes(media_dir: Path, doc_id: str, filename: str, raw: bytes, page_or_slide: int) -> dict[str, Any] | None:
+    if not raw:
+        return None
+    media_dir.mkdir(parents=True, exist_ok=True)
+    safe_name = re.sub(r"[^A-Za-z0-9._-]+", "_", filename)
+    out_path = media_dir / safe_name
+    try:
+        # Validate/normalize raster images via Pillow when possible
+        with Image.open(BytesIO(raw)) as im:
+            ext = Path(safe_name).suffix.lower()
+            if ext not in {".png", ".jpg", ".jpeg", ".gif", ".webp"}:
+                safe_name = f"{Path(safe_name).stem}.png"
+                out_path = media_dir / safe_name
+                im.save(out_path, format="PNG")
+            else:
+                out_path.write_bytes(raw)
+    except Exception:
+        out_path.write_bytes(raw)
+
+    return {
+        "name": safe_name,
+        "url": f"/api/import-doc/{doc_id}/media/{safe_name}",
+        "page_or_slide": page_or_slide,
+    }
+
+
+# ---------------------------------------------------------------------------
+# Format Parsers
+# ---------------------------------------------------------------------------
+
+def _parse_pptx(raw_bytes: bytes, doc_id: str, media_dir: Path) -> tuple[list[dict[str, Any]], list[dict[str, Any]], list[dict[str, Any]]]:
+    prs = Presentation(BytesIO(raw_bytes))
+    main_points: list[dict[str, Any]] = []
+    raw_sections: list[dict[str, Any]] = []
+    media_list: list[dict[str, Any]] = []
+
+    for s_idx, slide in enumerate(prs.slides, start=1):
+        mp_id = f"mp-{s_idx}"
+        title_text = ""
+        if slide.shapes.title and slide.shapes.title.has_text_frame:
+            title_text = _clean_line(slide.shapes.title.text_frame.text)
+
+        notes_text = ""
+        if slide.has_notes_slide and slide.notes_slide.notes_text_frame:
+            notes_text = _clean_line(slide.notes_slide.notes_text_frame.text)
+
+        paragraphs: list[tuple[int, str]] = []
+        img_counter = 0
+
+        for shape in slide.shapes:
+            if shape.shape_type == MSO_SHAPE_TYPE.PICTURE:
+                img_counter += 1
+                ext = shape.image.ext or "png"
+                m_info = _save_media_bytes(
+                    media_dir,
+                    doc_id,
+                    f"slide_{s_idx}_img_{img_counter}.{ext}",
+                    shape.image.blob,
+                    s_idx,
+                )
+                if m_info:
+                    media_list.append(m_info)
+                continue
+
+            if shape.has_text_frame:
+                if slide.shapes.title is not None and shape == slide.shapes.title:
+                    continue
+                for p in shape.text_frame.paragraphs:
+                    txt = _clean_line(p.text)
+                    if not txt:
+                        continue
+                    if not title_text and len(txt) <= 95:
+                        title_text = txt
+                    else:
+                        paragraphs.append((p.level or 0, txt))
+
+            if shape.has_table:
+                for row in shape.table.rows:
+                    cells = [_clean_line(c.text) for c in row.cells if _clean_line(c.text)]
+                    if cells:
+                        paragraphs.append((0, " | ".join(cells)))
+
+        if not title_text:
+            title_text = f"Slide {s_idx}"
+
+        # Group top-level (level 0) items with any nested (level >= 1) bullets
+        subpoints: list[dict[str, Any]] = []
+        current_head: str | None = None
+        current_children: list[str] = []
+
+        def flush_sp() -> None:
+            if current_head is None:
+                return
+            bullets = current_children if current_children else _split_into_concise_bullets(current_head)
+            subpoints.append(
+                _make_subpoint(
+                    mp_id=mp_id,
+                    idx=len(subpoints) + 1,
+                    label_source=current_head,
+                    bullets=bullets,
+                    formula_or_note=notes_text if len(subpoints) == 0 else "",
+                    default_selected=True,
+                )
+            )
+
+        for lvl, txt in paragraphs:
+            if lvl == 0 or current_head is None:
+                flush_sp()
+                current_head = txt
+                current_children = []
+            else:
+                current_children.append(txt)
+        flush_sp()
+
+        if not subpoints and notes_text:
+            subpoints.append(
+                _make_subpoint(
+                    mp_id=mp_id,
+                    idx=1,
+                    label_source=title_text,
+                    bullets=_split_into_concise_bullets(notes_text),
+                    formula_or_note=notes_text,
+                    default_selected=True,
+                )
+            )
+
+        if subpoints:
+            main_points.append(
+                {
+                    "id": mp_id,
+                    "title": title_text,
+                    "source_ref": f"Slide {s_idx}",
+                    "notes": notes_text,
+                    "subpoints": subpoints,
+                }
+            )
+
+        raw_sections.append(
+            {
+                "index": s_idx,
+                "heading": title_text,
+                "text": "\n".join(txt for _, txt in paragraphs),
+                "notes": notes_text,
+            }
+        )
+
+    return main_points, raw_sections, media_list
+
+
+def _parse_docx(raw_bytes: bytes, doc_id: str, media_dir: Path) -> tuple[list[dict[str, Any]], list[dict[str, Any]], list[dict[str, Any]]]:
+    main_points: list[dict[str, Any]] = []
+    raw_sections: list[dict[str, Any]] = []
+    media_list: list[dict[str, Any]] = []
+
+    with zipfile.ZipFile(BytesIO(raw_bytes)) as zf:
+        # Extract embedded media from word/media/
+        for idx, member in enumerate(zf.namelist(), start=1):
+            if member.startswith("word/media/") and not member.endswith("/"):
+                m_info = _save_media_bytes(media_dir, doc_id, Path(member).name, zf.read(member), idx)
+                if m_info:
+                    media_list.append(m_info)
+
+        doc_xml = zf.read("word/document.xml")
+
+    root = ET.fromstring(doc_xml)
+    body = root.find(f"{W_NS}body")
+    if body is None:
+        return main_points, raw_sections, media_list
+
+    blocks: list[tuple[bool, bool, str]] = []  # (is_heading, is_list_item, text)
+    for child in body:
+        tag = child.tag
+        if tag == f"{W_NS}p":
+            texts = [t.text or "" for t in child.iter(f"{W_NS}t")]
+            line = _clean_line("".join(texts))
+            if not line:
+                continue
+            ppr = child.find(f"{W_NS}pPr")
+            style_val = ""
+            has_num = False
+            if ppr is not None:
+                pstyle = ppr.find(f"{W_NS}pStyle")
+                if pstyle is not None:
+                    style_val = (pstyle.attrib.get(f"{W_NS}val") or "").lower()
+                has_num = ppr.find(f"{W_NS}numPr") is not None
+
+            is_heading = style_val.startswith(("heading", "title", "subtitle"))
+            is_list = has_num or "list" in style_val
+            blocks.append((is_heading, is_list, line))
+        elif tag == f"{W_NS}tbl":
+            for tr in child.iter(f"{W_NS}tr"):
+                row_cells = []
+                for tc in tr.iter(f"{W_NS}tc"):
+                    cell_text = _clean_line("".join(t.text or "" for t in tc.iter(f"{W_NS}t")))
+                    if cell_text:
+                        row_cells.append(cell_text)
+                if row_cells:
+                    blocks.append((False, True, " | ".join(row_cells)))
+
+    # Build hierarchical Main Points -> Sub-points
+    sections: list[dict[str, Any]] = []
+    current_sec: dict[str, Any] | None = None
+
+    for is_heading, is_list, line in blocks:
+        if is_heading or current_sec is None:
+            if is_heading:
+                current_sec = {"title": line, "items": []}
+                sections.append(current_sec)
+            else:
+                # Document started without a heading
+                current_sec = {"title": _short_label(line, 65), "items": []}
+                sections.append(current_sec)
+                if len(line) > 65 or is_list:
+                    current_sec["items"].append(line)
+        else:
+            current_sec["items"].append(line)
+
+    # If a single giant section with many items has no headings, split into readable chunks
+    if len(sections) == 1 and len(sections[0]["items"]) > 8:
+        sole = sections[0]
+        chunked: list[dict[str, Any]] = []
+        for c_idx in range(0, len(sole["items"]), 5):
+            chunk_items = sole["items"][c_idx : c_idx + 5]
+            part_num = c_idx // 5 + 1
+            chunked.append({"title": f"{sole['title']} (Section {part_num})", "items": chunk_items})
+        sections = chunked
+
+    for idx, sec in enumerate(sections, start=1):
+        mp_id = f"mp-{idx}"
+        items = sec["items"] or [sec["title"]]
+        subpoints = [
+            _make_subpoint(
+                mp_id=mp_id,
+                idx=sp_idx,
+                label_source=item,
+                bullets=_split_into_concise_bullets(item),
+                formula_or_note=f"Source: {sec['title']}",
+                default_selected=True,
+            )
+            for sp_idx, item in enumerate(items, start=1)
+        ]
+        main_points.append(
+            {
+                "id": mp_id,
+                "title": sec["title"],
+                "source_ref": f"Section {idx}",
+                "notes": "",
+                "subpoints": subpoints,
+            }
+        )
+        raw_sections.append({"index": idx, "heading": sec["title"], "text": "\n".join(items)})
+
+    return main_points, raw_sections, media_list
+
+
+def _looks_like_heading(line: str) -> bool:
+    if len(line) > 85 or len(line) < 3:
+        return False
+    if line.startswith(("-", "*", "•", "▪", "–")):
+        return False
+    if line.endswith((".", ",", ";")) and not re.match(r"^\d+(\.\d+)*\s+[A-Z]", line):
+        return False
+    if re.match(r"^(unit|chapter|module|section|part|slide|topic)\s+\d+", line, re.IGNORECASE):
+        return True
+    if re.match(r"^\d+(\.\d+)*[.:)]?\s+[A-Z]", line):
+        return True
+    words = line.split()
+    if 1 <= len(words) <= 9 and (line.isupper() or line == line.title()):
+        return True
+    return False
+
+
+def _parse_pdf(raw_bytes: bytes, doc_id: str, media_dir: Path) -> tuple[list[dict[str, Any]], list[dict[str, Any]], list[dict[str, Any]]]:
+    reader = PdfReader(BytesIO(raw_bytes))
+    main_points: list[dict[str, Any]] = []
+    raw_sections: list[dict[str, Any]] = []
+    media_list: list[dict[str, Any]] = []
+
+    for p_idx, page in enumerate(reader.pages, start=1):
+        # Extract embedded images if available
+        try:
+            for img_idx, img_obj in enumerate(page.images, start=1):
+                m_info = _save_media_bytes(
+                    media_dir,
+                    doc_id,
+                    f"page_{p_idx}_{img_idx}_{img_obj.name}",
+                    img_obj.data,
+                    p_idx,
+                )
+                if m_info:
+                    media_list.append(m_info)
+        except Exception:
+            pass
+
+        raw_text = page.extract_text() or ""
+        lines = [_clean_line(ln) for ln in raw_text.splitlines() if _clean_line(ln)]
+        raw_sections.append({"index": p_idx, "heading": f"Page {p_idx}", "text": "\n".join(lines)})
+        if not lines:
+            continue
+
+        # Partition page lines into heading groups
+        groups: list[dict[str, Any]] = []
+        for ln in lines:
+            clean_bullet = re.sub(r"^[•▪\-*–]+\s*", "", ln).strip()
+            if _looks_like_heading(ln) and (not groups or groups[-1]["items"]):
+                groups.append({"title": ln, "items": []})
+            else:
+                if not groups:
+                    first_title = clean_bullet if len(clean_bullet) <= 72 else f"Page {p_idx}"
+                    groups.append({"title": first_title, "items": []})
+                    if first_title != clean_bullet:
+                        groups[-1]["items"].append(clean_bullet)
+                else:
+                    groups[-1]["items"].append(clean_bullet)
+
+        for g_idx, grp in enumerate(groups, start=1):
+            mp_id = f"mp-{len(main_points) + 1}"
+            items = grp["items"] or [grp["title"]]
+            # Group lines into subpoints (max ~10 per page section for usability)
+            subpoints = [
+                _make_subpoint(
+                    mp_id=mp_id,
+                    idx=sp_idx,
+                    label_source=item,
+                    bullets=_split_into_concise_bullets(item),
+                    formula_or_note=f"PDF Page {p_idx} — {grp['title']}",
+                    default_selected=True,
+                )
+                for sp_idx, item in enumerate(items[:10], start=1)
+            ]
+            main_points.append(
+                {
+                    "id": mp_id,
+                    "title": grp["title"],
+                    "source_ref": f"Page {p_idx}",
+                    "notes": "",
+                    "subpoints": subpoints,
+                }
+            )
+
+    return main_points, raw_sections, media_list
+
+
+def _parse_markdown(raw_bytes: bytes) -> tuple[list[dict[str, Any]], list[dict[str, Any]], list[dict[str, Any]]]:
+    text = raw_bytes.decode("utf-8", errors="replace")
+    main_points: list[dict[str, Any]] = []
+    raw_sections: list[dict[str, Any]] = []
+
+    sections: list[dict[str, Any]] = []
+    current_sec: dict[str, Any] | None = None
+    in_code = False
+    code_buf: list[str] = []
+
+    def ensure_sec(default_title: str = "Document Overview") -> dict[str, Any]:
+        nonlocal current_sec
+        if current_sec is None:
+            current_sec = {"title": default_title, "subpoints": [], "notes": []}
+            sections.append(current_sec)
+        return current_sec
+
+    for raw_line in text.splitlines():
+        stripped = raw_line.strip()
+
+        if stripped.startswith("```"):
+            if not in_code:
+                in_code = True
+                code_buf = []
+            else:
+                in_code = False
+                sec = ensure_sec()
+                if code_buf:
+                    sec["notes"].append("Code: " + " ; ".join(code_buf[:4]))
+            continue
+
+        if in_code:
+            if stripped:
+                code_buf.append(stripped)
+            continue
+
+        if not stripped:
+            continue
+
+        # Markdown headings: # or ## start a Main Point; ### starts a subpoint group
+        h_match = re.match(r"^(#{1,6})\s+(.+)$", stripped)
+        if h_match:
+            level = len(h_match.group(1))
+            heading_text = _clean_line(h_match.group(2))
+            if level <= 2 or current_sec is None:
+                current_sec = {"title": heading_text, "subpoints": [], "notes": []}
+                sections.append(current_sec)
+            else:
+                current_sec["subpoints"].append({"head": heading_text, "bullets": [], "note": ""})
+            continue
+
+        sec = ensure_sec()
+
+        # Blockquote -> speaker/formula note
+        if stripped.startswith(">"):
+            note_line = _clean_line(stripped.lstrip(">").strip())
+            if sec["subpoints"]:
+                prev_note = sec["subpoints"][-1]["note"]
+                sec["subpoints"][-1]["note"] = f"{prev_note} {note_line}".strip()
+            else:
+                sec["notes"].append(note_line)
+            continue
+
+        # Indented bullet -> child bullet of last subpoint
+        indent = len(raw_line) - len(raw_line.lstrip(" \t"))
+        b_match = re.match(r"^(?:[-*+]|\d+[.)])\s+(.+)$", stripped)
+        if b_match:
+            bullet_text = _clean_line(b_match.group(1))
+            if indent >= 2 and sec["subpoints"]:
+                sec["subpoints"][-1]["bullets"].append(bullet_text)
+            else:
+                sec["subpoints"].append({"head": bullet_text, "bullets": [], "note": ""})
+            continue
+
+        # Plain paragraph
+        sec["subpoints"].append({"head": _clean_line(stripped), "bullets": [], "note": ""})
+
+    for idx, sec in enumerate(sections, start=1):
+        mp_id = f"mp-{idx}"
+        sec_note = " ".join(sec["notes"]).strip()
+        subpoints: list[dict[str, Any]] = []
+        for sp_idx, sp in enumerate(sec["subpoints"], start=1):
+            bullets = sp["bullets"] if sp["bullets"] else _split_into_concise_bullets(sp["head"])
+            note = sp["note"] or (sec_note if sp_idx == 1 else "")
+            subpoints.append(
+                _make_subpoint(
+                    mp_id=mp_id,
+                    idx=sp_idx,
+                    label_source=sp["head"],
+                    bullets=bullets,
+                    formula_or_note=note,
+                    default_selected=True,
+                )
+            )
+
+        if not subpoints:
+            subpoints.append(
+                _make_subpoint(
+                    mp_id=mp_id,
+                    idx=1,
+                    label_source=sec["title"],
+                    bullets=[sec["title"]],
+                    formula_or_note=sec_note,
+                    default_selected=True,
+                )
+            )
+
+        main_points.append(
+            {
+                "id": mp_id,
+                "title": sec["title"],
+                "source_ref": f"Heading {idx}",
+                "notes": sec_note,
+                "subpoints": subpoints,
+            }
+        )
+        raw_sections.append(
+            {
+                "index": idx,
+                "heading": sec["title"],
+                "text": "\n".join(s["head"] for s in sec["subpoints"]),
+                "notes": sec_note,
+            }
+        )
+
+    return main_points, raw_sections, []
+
+
+# ---------------------------------------------------------------------------
+# Public Import & Session Cache API
+# ---------------------------------------------------------------------------
+
+def import_document_to_cache(filename: str, raw_bytes: bytes) -> dict[str, Any]:
+    """Parse a local .pptx/.pdf/.docx/.md file and persist parsed sections + media keyed by doc_id."""
+    ext = Path(filename or "").suffix.lower()
+    if ext not in SUPPORTED_EXTENSIONS:
+        raise ValueError(f"Unsupported file type '{ext}'. Allowed: .pptx, .pdf, .docx, .md")
+    if not raw_bytes:
+        raise ValueError("Uploaded document is empty.")
+    if len(raw_bytes) > MAX_IMPORT_BYTES:
+        raise ValueError("Document exceeds 25 MB limit.")
+
+    doc_id = f"doc-{uuid.uuid4().hex[:8]}"
+    session_dir = CACHE_ROOT / doc_id
+    media_dir = session_dir / "media"
+    session_dir.mkdir(parents=True, exist_ok=True)
+    (session_dir / f"source{ext}").write_bytes(raw_bytes)
+
+    if ext == ".pptx":
+        main_points, raw_sections, media_list = _parse_pptx(raw_bytes, doc_id, media_dir)
+    elif ext == ".docx":
+        main_points, raw_sections, media_list = _parse_docx(raw_bytes, doc_id, media_dir)
+    elif ext == ".pdf":
+        main_points, raw_sections, media_list = _parse_pdf(raw_bytes, doc_id, media_dir)
+    else:
+        main_points, raw_sections, media_list = _parse_markdown(raw_bytes)
+
+    doc_record: dict[str, Any] = {
+        "doc_id": doc_id,
+        "filename": Path(filename).name,
+        "doc_type": ext.lstrip("."),
+        "title": Path(filename).stem.replace("_", " ").strip() or "Imported Document",
+        "created_at": datetime.now(timezone.utc).isoformat(),
+        "main_points_count": len(main_points),
+        "subpoints_count": sum(len(mp.get("subpoints", [])) for mp in main_points),
+        "media": media_list,
+        "main_points": main_points,
+        "raw_sections": raw_sections,
+    }
+
+    (session_dir / "parsed.json").write_text(
+        json.dumps(doc_record, indent=2, ensure_ascii=False),
+        encoding="utf-8",
+    )
+    return doc_record
+
+
+def load_cached_document(doc_id: str) -> dict[str, Any] | None:
+    if not re.match(r"^doc-[a-f0-9]{8}$", doc_id or ""):
+        return None
+    parsed_path = CACHE_ROOT / doc_id / "parsed.json"
+    if not parsed_path.exists():
+        return None
+    return json.loads(parsed_path.read_text(encoding="utf-8"))
+
+
+def get_cached_media_path(doc_id: str, media_name: str) -> Path | None:
+    if not re.match(r"^doc-[a-f0-9]{8}$", doc_id or ""):
+        return None
+    safe_name = Path(media_name).name
+    candidate = CACHE_ROOT / doc_id / "media" / safe_name
+    return candidate if candidate.exists() and candidate.is_file() else None

@@ -20,6 +20,11 @@ from PIL import Image, UnidentifiedImageError
 from pydantic import BaseModel, Field
 
 from assets.generate_logo import generate_college_logo
+from backend.doc_importer import (
+    get_cached_media_path,
+    import_document_to_cache,
+    load_cached_document,
+)
 from backend.pptx_compiler import compile_lecture_pptx, compile_topic_pptx
 
 BASE_DIR = Path(__file__).resolve().parent.parent
@@ -163,10 +168,28 @@ class InstitutionIn(BaseModel):
     footer_text: str = Field("", max_length=220)
 
 
+class ImportedSubpointIn(BaseModel):
+    id: str
+    label: str = Field(..., min_length=1, max_length=180)
+    slide_title: str = Field("", max_length=240)
+    bullets: list[str] = Field(default_factory=list)
+    formula_or_note: str = Field("", max_length=500)
+
+
+class ImportedMainPointIn(BaseModel):
+    id: str
+    title: str = Field(..., min_length=1, max_length=220)
+    subpoints: list[ImportedSubpointIn] = Field(default_factory=list)
+
+
 class GenerateDeckRequest(BaseModel):
-    topic_id: str = Field(..., min_length=1)
+    topic_id: str | None = None
+    doc_id: str | None = None
     faculty_name: str = Field("Faculty Member", min_length=1, max_length=120)
-    selected_point_ids: list[str] = Field(..., min_length=1)
+    selected_point_ids: list[str] = Field(default_factory=list)
+    imported_main_points: list[ImportedMainPointIn] = Field(default_factory=list)
+    course_code: str = Field("", max_length=30)
+    department: str = Field("", max_length=180)
     custom_title: str = Field("", max_length=200)
     custom_bullets: list[str] = Field(default_factory=list)
     deck_preset: Literal[
@@ -331,20 +354,77 @@ def get_topic_subpoints(topic_id: str) -> dict[str, Any]:
     }
 
 
+def _extract_uploaded_doc(content_type: str, body: bytes) -> tuple[str, bytes]:
+    """Extract (filename, raw_bytes) from multipart/form-data or JSON base64 without python-multipart."""
+    ct_lower = (content_type or "").lower()
+
+    if "multipart/form-data" in ct_lower:
+        raw_msg = f"Content-Type: {content_type}\r\nMIME-Version: 1.0\r\n\r\n".encode("latin-1") + body
+        parsed = BytesParser(policy=email_policy).parsebytes(raw_msg)
+        if not parsed.is_multipart():
+            raise HTTPException(status_code=400, detail="Malformed multipart/form-data payload.")
+        for part in parsed.iter_parts():
+            fname = part.get_filename()
+            if fname:
+                return fname, part.get_payload(decode=True) or b""
+        raise HTTPException(status_code=400, detail="No document file found in multipart upload.")
+
+    if "application/json" in ct_lower:
+        try:
+            obj = json.loads(body.decode("utf-8"))
+        except Exception as exc:
+            raise HTTPException(status_code=400, detail="Invalid JSON payload.") from exc
+        fname = str(obj.get("filename", "")).strip()
+        data_b64 = str(obj.get("content_base64") or obj.get("data_url") or "").strip()
+        if "," in data_b64:
+            _, data_b64 = data_b64.split(",", 1)
+        if not fname or not data_b64:
+            raise HTTPException(status_code=400, detail="Provide 'filename' and 'content_base64'.")
+        try:
+            return fname, base64.b64decode(data_b64, validate=True)
+        except Exception as exc:
+            raise HTTPException(status_code=400, detail="Invalid base64 document payload.") from exc
+
+    raise HTTPException(status_code=415, detail="Use multipart/form-data or JSON base64 to upload a document.")
+
+
+@app.post("/api/import-doc")
+async def import_document(request: Request) -> dict[str, Any]:
+    """Parse .pptx, .pdf, .docx, or .md offline and cache sections + media under doc_id."""
+    content_type = request.headers.get("content-type", "")
+    body = await request.body()
+    filename, raw_bytes = _extract_uploaded_doc(content_type, body)
+    try:
+        return import_document_to_cache(filename, raw_bytes)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except Exception as exc:
+        raise HTTPException(status_code=422, detail=f"Failed to parse document: {exc}") from exc
+
+
+@app.get("/api/import-doc/{doc_id}")
+def inspect_imported_document(doc_id: str) -> dict[str, Any]:
+    """Inspect cached parsed sections, main_points, and media metadata for a previously imported doc_id."""
+    record = load_cached_document(doc_id)
+    if record is None:
+        raise HTTPException(status_code=404, detail=f"Imported document '{doc_id}' not found in local cache.")
+    return record
+
+
+@app.get("/api/import-doc/{doc_id}/media/{media_name}")
+def get_imported_media(doc_id: str, media_name: str) -> FileResponse:
+    """Serve cached media extracted from an imported document."""
+    media_path = get_cached_media_path(doc_id, media_name)
+    if media_path is None:
+        raise HTTPException(status_code=404, detail="Cached media asset not found.")
+    return FileResponse(media_path)
+
+
 @app.post("/api/generate-deck")
 def generate_deck(payload: GenerateDeckRequest, background_tasks: BackgroundTasks) -> FileResponse:
-    """Generate a 16:9 .pptx deck for a topic and stream it back as a downloadable FileResponse."""
+    """Generate a 16:9 .pptx deck from either syllabus topic_id or imported doc_id and stream FileResponse."""
     bank = _load_bank()
     institution = bank.get("institution", {})
-    course, unit, topic = _locate_topic_anywhere(bank, payload.topic_id)
-
-    selected_set = set(payload.selected_point_ids)
-    chosen_subpoints = [sp for sp in topic.get("subpoints", []) if sp.get("id") in selected_set]
-    if not chosen_subpoints:
-        raise HTTPException(
-            status_code=400,
-            detail="None of the selected_point_ids match sub-points in this topic.",
-        )
 
     if not LOGO_PATH.exists():
         generate_college_logo(LOGO_PATH)
@@ -375,13 +455,80 @@ def generate_deck(payload: GenerateDeckRequest, background_tasks: BackgroundTask
         include_details = True
         max_bullets = 5
 
-    lecture_title = payload.custom_title.strip() or topic.get("title", "Lecture Deck")
-    filtered_unit = {**unit, "topics": [{**topic, "subpoints": chosen_subpoints}]}
+    # Mode A: Imported Document (with optional inline edits from Column 2)
+    if payload.doc_id:
+        cached = load_cached_document(payload.doc_id)
+        if cached is None:
+            raise HTTPException(status_code=404, detail=f"Imported document '{payload.doc_id}' not found in local cache.")
+
+        selected_set = set(payload.selected_point_ids)
+        source_mps = (
+            [mp.model_dump() for mp in payload.imported_main_points]
+            if payload.imported_main_points
+            else cached.get("main_points", [])
+        )
+
+        filtered_topics: list[dict[str, Any]] = []
+        for mp in source_mps:
+            chosen_sps = [
+                sp
+                for sp in mp.get("subpoints", [])
+                if (not selected_set or sp.get("id") in selected_set)
+            ]
+            if chosen_sps:
+                filtered_topics.append(
+                    {
+                        "id": mp.get("id"),
+                        "title": mp.get("title", "Section"),
+                        "learning_objective": mp.get("notes", ""),
+                        "subpoints": [
+                            {
+                                "id": sp.get("id"),
+                                "label": sp.get("label", "Point"),
+                                "slide_title": sp.get("slide_title") or sp.get("label", "Point"),
+                                "bullets": sp.get("bullets") or [sp.get("label", "Point")],
+                                "formula_or_note": sp.get("formula_or_note", ""),
+                            }
+                            for sp in chosen_sps
+                        ],
+                    }
+                )
+
+        if not filtered_topics:
+            raise HTTPException(status_code=400, detail="Select at least one imported sub-point.")
+
+        course_code = payload.course_code.strip() or cached.get("doc_type", "DOC").upper()
+        department = payload.department.strip() or institution.get("department", "Academic Department")
+        lecture_title = payload.custom_title.strip() or cached.get("title", "Imported Lecture")
+        course = {
+            "course_code": course_code,
+            "title": lecture_title,
+            "department": department,
+            "semester": f"Imported {cached.get('doc_type', '').upper()}",
+        }
+        selected_units = [{"unit_number": 1, "title": lecture_title, "topics": filtered_topics}]
+        include_unit_dividers = False
+
+    # Mode B: Pre-loaded Syllabus Bank (topic_id)
+    elif payload.topic_id:
+        course, unit, topic = _locate_topic_anywhere(bank, payload.topic_id)
+        selected_set = set(payload.selected_point_ids)
+        chosen_subpoints = [sp for sp in topic.get("subpoints", []) if sp.get("id") in selected_set]
+        if not chosen_subpoints:
+            raise HTTPException(
+                status_code=400,
+                detail="None of the selected_point_ids match sub-points in this topic.",
+            )
+        lecture_title = payload.custom_title.strip() or topic.get("title", "Lecture Deck")
+        selected_units = [{**unit, "topics": [{**topic, "subpoints": chosen_subpoints}]}]
+        course_code = course.get("course_code") or course.get("code") or "Lecture"
+    else:
+        raise HTTPException(status_code=400, detail="Provide either 'topic_id' or 'doc_id'.")
 
     pptx_stream = compile_lecture_pptx(
         institution=institution,
         course=course,
-        selected_units=[filtered_unit],
+        selected_units=selected_units,
         lecture_title=lecture_title,
         instructor_name=payload.faculty_name,
         lecture_date=payload.lecture_date,
@@ -395,7 +542,6 @@ def generate_deck(payload: GenerateDeckRequest, background_tasks: BackgroundTask
         custom_bullets=payload.custom_bullets,
     )
 
-    course_code = course.get("course_code") or course.get("code") or "Lecture"
     safe_slug = re.sub(r"[^A-Za-z0-9_-]+", "_", f"{course_code}_{lecture_title}").strip("_")
     download_name = f"{safe_slug[:60] or 'Lecture_Deck'}.pptx"
 
