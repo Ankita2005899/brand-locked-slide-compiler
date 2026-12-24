@@ -87,36 +87,36 @@ def _rgb_hex(c: RGBColor) -> str:
 PRESET_THEMES: dict[str, dict[str, Any]] = {
     "lecture": {
         "label": "FULL LECTURE",
-        "theme_name": "Executive Navy Lecture",
-        "cover_is_light": False,
-        "header_is_light": False,
+        "theme_name": "Bright Slate-Blue Lecture",
+        "cover_is_light": True,
+        "header_is_light": True,
         "primary": RGBColor(29, 78, 216),             # #1D4ED8
         "dark_heading": RGBColor(15, 41, 74),         # #0F294A
         "soft_tint": RGBColor(239, 246, 255),         # #EFF6FF
-        "canvas_bg": RGBColor(248, 250, 252),         # #F8FAFC
+        "canvas_bg": RGBColor(248, 250, 252),         # #F8FAFC bright airy slate-white
         "panel_bg": RGBColor(241, 245, 249),          # #F1F5F9
         "footer_bg": RGBColor(232, 238, 246),         # #E8EEF6 subtle slate-blue footer
         "left_bar": RGBColor(15, 41, 74),             # #0F294A left stripe
         "top_bar": RGBColor(29, 78, 216),             # #1D4ED8 top thin accent rule
-        "pill_bg": RGBColor(226, 236, 249),           # #E2ECF9
+        "pill_bg": RGBColor(219, 234, 254),           # #DBEAFE bright sky pill
         "header_bg": RGBColor(248, 250, 252),
         "header_title_fg": RGBColor(15, 41, 74),
-        "header_meta_fg": RGBColor(100, 116, 139),
-        "callout_border": RGBColor(191, 219, 254),    # #BFDBFE soft blue callout edge
-        "cover_grad_start": RGBColor(11, 31, 58),     # #0B1F3A
-        "cover_grad_end": RGBColor(30, 58, 138),      # #1E3A8A
-        "cover_bg_solid": RGBColor(11, 31, 58),
-        "cover_card_bg": RGBColor(15, 38, 72),        # #0F2648
-        "cover_card_border": RGBColor(59, 130, 246),  # #3B82F6
-        "cover_bar_bg": RGBColor(8, 23, 46),          # #08172E
-        "cover_bar_rule": RGBColor(16, 185, 129),     # #10B981
-        "cover_title_fg": RGBColor(255, 255, 255),
-        "cover_body_fg": RGBColor(255, 255, 255),
-        "cover_sub_fg": RGBColor(203, 213, 225),      # #CBD5E1
-        "cover_meta_accent": RGBColor(167, 243, 208), # #A7F3D0
-        "cover_bar_fg": RGBColor(255, 255, 255),
-        "cover_bar_sub_fg": RGBColor(203, 213, 225),
-        "cover_card_heading": "POINTS WE WILL LEARN IN THIS PRESENTATION",
+        "header_meta_fg": RGBColor(71, 85, 105),
+        "callout_border": RGBColor(147, 197, 253),    # #93C5FD soft blue border
+        "cover_grad_start": RGBColor(248, 250, 252),  # #F8FAFC
+        "cover_grad_end": RGBColor(239, 246, 255),    # #EFF6FF
+        "cover_bg_solid": RGBColor(248, 250, 252),    # #F8FAFC bright cover
+        "cover_card_bg": RGBColor(239, 246, 255),     # #EFF6FF
+        "cover_card_border": RGBColor(147, 197, 253), # #93C5FD
+        "cover_bar_bg": RGBColor(232, 238, 246),      # #E8EEF6
+        "cover_bar_rule": RGBColor(29, 78, 216),      # #1D4ED8
+        "cover_title_fg": RGBColor(15, 41, 74),       # #0F294A
+        "cover_body_fg": RGBColor(30, 41, 59),        # #1E293B
+        "cover_sub_fg": RGBColor(71, 85, 105),        # #475569
+        "cover_meta_accent": RGBColor(29, 78, 216),   # #1D4ED8
+        "cover_bar_fg": RGBColor(15, 41, 74),         # #0F294A
+        "cover_bar_sub_fg": RGBColor(71, 85, 105),    # #475569
+        "cover_card_heading": "TOPICS COVERED TODAY",
         "callout_heading": "KEY TAKEAWAY",
     },
     "revision": {
@@ -156,8 +156,8 @@ PRESET_THEMES: dict[str, dict[str, Any]] = {
     "practical": {
         "label": "LAB BRIEFING",
         "theme_name": "Cool Mint-Teal Practical",
-        "cover_is_light": False,
-        "header_is_light": False,
+        "cover_is_light": True,
+        "header_is_light": True,
         "primary": RGBColor(15, 118, 110),            # #0F766E cool teal accent
         "dark_heading": RGBColor(19, 78, 74),         # #134E4A deep teal heading
         "soft_tint": RGBColor(240, 253, 244),         # #F0FDF4 soft mint tint
@@ -171,20 +171,20 @@ PRESET_THEMES: dict[str, dict[str, Any]] = {
         "header_title_fg": RGBColor(19, 78, 74),
         "header_meta_fg": RGBColor(71, 85, 105),
         "callout_border": RGBColor(15, 118, 110),     # #0F766E subtle teal callout border
-        "cover_grad_start": RGBColor(11, 59, 56),     # #0B3B38
-        "cover_grad_end": RGBColor(15, 118, 110),     # #0F766E
-        "cover_bg_solid": RGBColor(11, 59, 56),
-        "cover_card_bg": RGBColor(13, 71, 67),        # #0D4743
-        "cover_card_border": RGBColor(45, 212, 191),  # #2DD4BF
-        "cover_bar_bg": RGBColor(8, 42, 40),          # #082A28
-        "cover_bar_rule": RGBColor(20, 184, 166),     # #14B8A6
-        "cover_title_fg": RGBColor(255, 255, 255),
-        "cover_body_fg": RGBColor(255, 255, 255),
-        "cover_sub_fg": RGBColor(204, 251, 241),      # #CCFBF1
-        "cover_meta_accent": RGBColor(153, 246, 228), # #99F6E4
-        "cover_bar_fg": RGBColor(255, 255, 255),
-        "cover_bar_sub_fg": RGBColor(204, 251, 241),
-        "cover_card_heading": "HANDS-ON LAB BRIEFING & OBJECTIVES",
+        "cover_grad_start": RGBColor(240, 253, 250),  # #F0FDFA
+        "cover_grad_end": RGBColor(230, 250, 245),    # #E6FAF5
+        "cover_bg_solid": RGBColor(240, 253, 250),    # #F0FDFA bright cool mint-teal cover
+        "cover_card_bg": RGBColor(240, 253, 244),     # #F0FDF4
+        "cover_card_border": RGBColor(15, 118, 110),  # #0F766E
+        "cover_bar_bg": RGBColor(225, 248, 240),      # #E1F8F0
+        "cover_bar_rule": RGBColor(15, 118, 110),     # #0F766E
+        "cover_title_fg": RGBColor(19, 78, 74),       # #134E4A
+        "cover_body_fg": RGBColor(15, 23, 42),        # #0F172A
+        "cover_sub_fg": RGBColor(71, 85, 105),        # #475569
+        "cover_meta_accent": RGBColor(15, 118, 110),  # #0F766E
+        "cover_bar_fg": RGBColor(19, 78, 74),         # #134E4A
+        "cover_bar_sub_fg": RGBColor(71, 85, 105),    # #475569
+        "cover_card_heading": "HANDS-ON LAB BRIEFING & TOPICS",
         "callout_heading": "LAB CHECK / KEY TAKEAWAY",
     },
 }
@@ -1100,81 +1100,106 @@ def compile_lecture_pptx(
     )
 
     # ------------------------------------------------------------------
-    # 1. Full-Bleed Cover Slide (Shared Grammar + Mode Background & Accent)
+    # 1. Bright Complete Day-Intro Cover Slide (Logo + Date + Prof + Chapter + Topics + Subtopics)
     # ------------------------------------------------------------------
     title_slide = prs.slides.add_slide(blank_layout)
-    _set_slide_bg(title_slide, theme["cover_bg_solid"])
-    if theme.get("cover_is_light"):
-        _add_rect(title_slide, 0, 0, SLIDE_WIDTH_IN, SLIDE_HEIGHT_IN, theme["cover_bg_solid"])
-    else:
-        _add_gradient_bg(
-            title_slide,
-            theme["cover_grad_start"],
-            theme["cover_grad_end"],
-            angle=30.0,
-        )
-    _add_rect(title_slide, 0, 0, 0.22, SLIDE_HEIGHT_IN, t_primary)
-    _add_rect(title_slide, 0.22, 0, 0.04, SLIDE_HEIGHT_IN, t_tint)
-    _add_rect(title_slide, 0.26, 0, SLIDE_WIDTH_IN - 0.26, 0.09, t_primary)
-
     today_display = (lecture_date or "").strip() or datetime.now().strftime("%d %B %Y")
-    content_x = 0.88
-    cover_meta_accent = theme["cover_meta_accent"]
+
+    _add_content_chrome(
+        title_slide,
+        logo_path,
+        inst_name,
+        department,
+        accent_color=t_primary,
+        theme=theme,
+    )
+
     cover_title_fg = theme["cover_title_fg"]
     cover_body_fg = theme["cover_body_fg"]
     cover_sub_fg = theme["cover_sub_fg"]
-    cover_bar_fg = theme["cover_bar_fg"]
-    cover_bar_sub_fg = theme["cover_bar_sub_fg"]
+    cover_meta_accent = theme["cover_meta_accent"]
+    pill_bg = theme.get("pill_bg", t_tint)
 
-    # Top row: Single seamless college logo + Institution / Course badge
-    if logo_path and logo_path.exists():
-        _place_logo_seamless(title_slide, logo_path, content_x, 0.56, 1.32, 1.32, align_left=True)
-        meta_x = content_x + 1.56
-    else:
-        meta_x = content_x
+    # Top-right Mode & Current Date pill on the Cover Slide header
+    mode_pill_text = f"{preset_badges[preset]}  •  {course_code}"
+    mp_w = min(4.10, max(2.20, len(mode_pill_text) * 0.10 + 0.45))
+    _add_rect(
+        title_slide,
+        SLIDE_WIDTH_IN - MARGIN_X - mp_w,
+        0.26,
+        mp_w,
+        0.34,
+        pill_bg,
+        line_color=theme["cover_card_border"],
+        line_pt=0.85,
+        rounded=True,
+    )
+    _add_textbox(
+        title_slide,
+        SLIDE_WIDTH_IN - MARGIN_X - mp_w + 0.08,
+        0.27,
+        mp_w - 0.16,
+        0.32,
+        mode_pill_text,
+        font_size=10,
+        bold=True,
+        color=cover_title_fg,
+        align=PP_ALIGN.CENTER,
+        valign=MSO_ANCHOR.MIDDLE,
+    )
+    _add_textbox(
+        title_slide,
+        8.60,
+        0.64,
+        SLIDE_WIDTH_IN - MARGIN_X - 8.60,
+        0.26,
+        f"Date: {today_display}",
+        font_size=11,
+        bold=True,
+        color=cover_meta_accent,
+        align=PP_ALIGN.RIGHT,
+    )
+
+    # Chapter Eyebrow + Topic Title + Professor & Current Date row
+    chapter_name = (course_title or "").strip() or (
+        selected_units[0].get("title", "Lecture Chapter") if selected_units else "Lecture Chapter"
+    )
+    unique_topics: list[str] = []
+    for t_name in topic_titles:
+        clean_t = (t_name or "").strip()
+        if clean_t and clean_t not in unique_topics:
+            unique_topics.append(clean_t)
+
+    subtopic_titles: list[str] = []
+    for item in all_subpoints:
+        cand_t = (item["sp"].get("slide_title") or item["sp"].get("label") or "").strip()
+        if cand_t and cand_t not in subtopic_titles:
+            subtopic_titles.append(cand_t)
+
+    hero_title = deck_title
+    if len(subtopic_titles) == 1 and deck_title.lower() == chapter_name.lower():
+        hero_title = subtopic_titles[0]
 
     _add_textbox(
         title_slide,
-        meta_x,
-        0.72,
-        8.8,
-        0.34,
-        inst_name.upper(),
-        font_size=13,
+        0.65,
+        1.02,
+        CONTENT_WIDTH - 0.10,
+        0.30,
+        f"CHAPTER: {chapter_name.upper()}",
+        font_size=11,
         bold=True,
         color=cover_meta_accent,
         font_name=FONT_HEADING,
     )
+
+    hero_pt = 30 if len(hero_title) <= 58 else 25
     _add_textbox(
         title_slide,
-        meta_x,
-        1.08,
-        8.8,
-        0.34,
-        f"{department}  •  {course_code}",
-        font_size=13,
-        color=cover_sub_fg,
-    )
-
-    # Learning Focus Title (fills hero cleanly with what we are going to learn)
-    hero_top = 2.15
-    focus_titles = []
-    for item in all_subpoints:
-        cand_t = (item["sp"].get("slide_title") or item["sp"].get("label") or "").strip()
-        if cand_t and cand_t not in focus_titles:
-            focus_titles.append(cand_t)
-
-    hero_title = deck_title
-    if len(focus_titles) == 1 and deck_title.lower() == course_title.lower():
-        hero_title = focus_titles[0]
-
-    hero_pt = 36 if len(hero_title) <= 58 else 30
-    _add_textbox(
-        title_slide,
-        content_x,
-        hero_top,
-        11.6,
-        1.20,
+        0.65,
+        1.32,
+        CONTENT_WIDTH - 0.10,
+        0.96,
         hero_title,
         font_size=hero_pt,
         bold=True,
@@ -1183,105 +1208,160 @@ def compile_lecture_pptx(
         valign=MSO_ANCHOR.MIDDLE,
     )
 
-    # Full-page rounded callout card ("POINTS WE WILL LEARN..." or mode-matched equivalent)
-    _add_rect(
-        title_slide,
-        content_x,
-        3.55,
-        11.6,
-        2.52,
-        theme["cover_card_bg"],
-        line_color=theme["cover_card_border"],
-        line_pt=1.0 if theme.get("cover_is_light") else 0.8,
-        rounded=True,
-    )
-    _add_rect(title_slide, content_x, 3.55, 0.09, 2.52, t_primary)
     _add_textbox(
         title_slide,
-        content_x + 0.28,
-        3.68,
-        11.0,
+        0.65,
+        2.34,
+        CONTENT_WIDTH - 0.10,
+        0.36,
+        f"Professor: {faculty_name}    |    Date: {today_display}    |    {department}",
+        font_size=14,
+        bold=True,
+        color=cover_sub_fg,
+        valign=MSO_ANCHOR.MIDDLE,
+    )
+    _add_rect(title_slide, 0.65, 2.78, CONTENT_WIDTH - 0.10, 0.018, RULE_SUBTLE)
+
+    # Complete Today's Intro Cards: Left = Chapter & Topics Covered | Right = Subtopics Learned Today
+    card_top = 2.98
+    card_h = 3.84
+    left_card_w = 5.78
+    right_card_x = 6.72
+    right_card_w = SLIDE_WIDTH_IN - MARGIN_X - right_card_x
+
+    # Left Card: Chapter & Topics Covered Today
+    _add_rect(
+        title_slide,
+        0.65,
+        card_top,
+        left_card_w,
+        card_h,
+        theme["cover_card_bg"],
+        line_color=theme["cover_card_border"],
+        line_pt=1.0,
+        rounded=True,
+    )
+    _add_rect(title_slide, 0.65, card_top, 0.09, card_h, t_primary)
+    _add_textbox(
+        title_slide,
+        0.90,
+        card_top + 0.16,
+        left_card_w - 0.40,
+        0.32,
+        f"●  {theme['cover_card_heading']}",
+        font_size=12,
+        bold=True,
+        color=cover_meta_accent,
+        font_name=FONT_HEADING,
+    )
+    _add_textbox(
+        title_slide,
+        0.90,
+        card_top + 0.52,
+        left_card_w - 0.40,
         0.34,
-        theme["cover_card_heading"],
-        font_size=11,
+        f"Chapter: {chapter_name}",
+        font_size=13,
+        bold=True,
+        color=cover_title_fg,
+    )
+
+    topic_display_list = unique_topics[:6] if unique_topics else [hero_title]
+    t_box = title_slide.shapes.add_textbox(Inches(0.90), Inches(card_top + 0.94), Inches(left_card_w - 0.40), Inches(card_h - 1.12))
+    ttf = t_box.text_frame
+    ttf.word_wrap = True
+    for t_idx, t_txt in enumerate(topic_display_list):
+        p = ttf.paragraphs[0] if t_idx == 0 else ttf.add_paragraph()
+        p.space_after = Pt(8)
+        r = p.add_run()
+        clipped_t, _ = _truncate_bullet(t_txt, 68)
+        r.text = f"{t_idx + 1}.  {clipped_t}"
+        r.font.name = FONT_BODY
+        r.font.size = Pt(14 if len(topic_display_list) <= 4 else 13)
+        r.font.color.rgb = cover_body_fg
+
+    if len(unique_topics) > 6:
+        _add_textbox(
+            title_slide,
+            0.90,
+            card_top + card_h - 0.34,
+            left_card_w - 0.40,
+            0.24,
+            f"+ {len(unique_topics) - 6} additional topic(s)",
+            font_size=10,
+            italic=True,
+            color=cover_sub_fg,
+        )
+
+    # Right Card: Subtopics We Are Learning Today
+    _add_rect(
+        title_slide,
+        right_card_x,
+        card_top,
+        right_card_w,
+        card_h,
+        CARD_WHITE if preset != "revision" else theme["cover_card_bg"],
+        line_color=theme["cover_card_border"],
+        line_pt=1.0,
+        rounded=True,
+    )
+    _add_rect(title_slide, right_card_x, card_top, 0.09, card_h, t_primary)
+    _add_textbox(
+        title_slide,
+        right_card_x + 0.25,
+        card_top + 0.16,
+        right_card_w - 0.40,
+        0.32,
+        "●  SUBTOPICS WE ARE LEARNING TODAY",
+        font_size=12,
         bold=True,
         color=cover_meta_accent,
         font_name=FONT_HEADING,
     )
 
-    learn_items = focus_titles[:6] if focus_titles else [hero_title]
-    learn_box = title_slide.shapes.add_textbox(Inches(content_x + 0.28), Inches(4.08), Inches(11.0), Inches(1.88))
+    learn_items = subtopic_titles[:7] if subtopic_titles else [hero_title]
+    learn_box = title_slide.shapes.add_textbox(
+        Inches(right_card_x + 0.25),
+        Inches(card_top + 0.56),
+        Inches(right_card_w - 0.40),
+        Inches(card_h - 0.88),
+    )
     ltf = learn_box.text_frame
     ltf.word_wrap = True
     for l_idx, l_text in enumerate(learn_items):
         p = ltf.paragraphs[0] if l_idx == 0 else ltf.add_paragraph()
-        p.space_after = Pt(6)
+        p.space_after = Pt(7)
         r = p.add_run()
-        clipped_l, _ = _truncate_bullet(l_text, 95)
+        clipped_l, _ = _truncate_bullet(l_text, 66)
         r.text = f"▸  {clipped_l}"
         r.font.name = FONT_BODY
-        r.font.size = Pt(15 if len(learn_items) <= 4 else 13)
+        r.font.size = Pt(14 if len(learn_items) <= 4 else 12)
         r.font.color.rgb = cover_body_fg
 
-    if len(focus_titles) > 6:
+    if len(subtopic_titles) > 7:
         _add_textbox(
             title_slide,
-            content_x + 0.28,
-            5.74,
-            11.0,
-            0.26,
-            f"+ {len(focus_titles) - 6} additional topic point(s) included",
-            font_size=11,
+            right_card_x + 0.25,
+            card_top + card_h - 0.34,
+            right_card_w - 0.40,
+            0.24,
+            f"+ {len(subtopic_titles) - 7} more subtopic(s) included",
+            font_size=10,
             italic=True,
             color=cover_sub_fg,
         )
 
-    # Full-bleed bottom metadata band: Professor left | Date + Mode label right
-    _add_rect(title_slide, 0.26, 6.28, SLIDE_WIDTH_IN - 0.26, 1.22, theme["cover_bar_bg"])
-    _add_rect(title_slide, 0.26, 6.28, SLIDE_WIDTH_IN - 0.26, 0.03, theme["cover_bar_rule"])
-    _add_textbox(
-        title_slide,
-        content_x,
-        6.46,
-        6.8,
-        0.40,
-        f"Professor: {faculty_name}",
-        font_size=17,
-        bold=True,
-        color=cover_bar_fg,
-    )
-    _add_textbox(
-        title_slide,
-        7.55,
-        6.46,
-        4.93,
-        0.40,
-        f"Date: {today_display}  •  {preset_badges[preset]}",
-        font_size=15,
-        bold=True,
-        color=cover_meta_accent,
-        align=PP_ALIGN.RIGHT,
-        valign=MSO_ANCHOR.MIDDLE,
-    )
-    _add_textbox(
-        title_slide,
-        content_x,
-        6.94,
-        11.6,
-        0.34,
-        f"{department}  |  {course_code}",
-        font_size=FOOTER_PT,
-        color=cover_bar_sub_fg,
-    )
     _set_speaker_notes(
         title_slide,
-        f"Cover Reference ({preset_badges[preset]})\n"
-        f"Title: {hero_title}\n"
+        f"Lecture Intro ({preset_badges[preset]})\n"
+        f"Chapter: {chapter_name}\n"
+        f"Topic: {hero_title}\n"
         f"Professor: {faculty_name}\n"
-        f"Date: {today_display}",
+        f"Date: {today_display}\n"
+        f"Subtopics: {', '.join(subtopic_titles)}",
     )
 
-    footer_slides: list[tuple[Any, str, bool]] = []
+    footer_slides: list[tuple[Any, str, bool]] = [(title_slide, chapter_name, False)]
 
     # ------------------------------------------------------------------
     # 2. Agenda Slide (full_lecture only — clean edge-to-edge rows)

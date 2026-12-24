@@ -620,13 +620,14 @@ def generate_deck(payload: GenerateDeckRequest, background_tasks: BackgroundTask
                 lecture_title = f"{unique_focus[0]} & {unique_focus[1]}"
             else:
                 lecture_title = cached.get("title", "Imported Lecture")
+        chapter_title = cached.get("title", "Imported Lecture")
         course = {
             "course_code": course_code,
-            "title": lecture_title,
+            "title": chapter_title,
             "department": department,
             "semester": f"Imported {cached.get('doc_type', '').upper()}",
         }
-        selected_units = [{"unit_number": 1, "title": lecture_title, "topics": filtered_topics}]
+        selected_units = [{"unit_number": 1, "title": chapter_title, "topics": filtered_topics}]
 
     # Mode B: Pre-loaded Syllabus Bank (topic_id)
     elif payload.topic_id:
