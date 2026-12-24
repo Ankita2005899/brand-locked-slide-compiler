@@ -531,14 +531,45 @@ def generate_deck(payload: GenerateDeckRequest, background_tasks: BackgroundTask
     elif payload.topic_id:
         course, unit, topic = _locate_topic_anywhere(bank, payload.topic_id)
         selected_set = set(payload.selected_point_ids)
-        chosen_subpoints = [sp for sp in topic.get("subpoints", []) if sp.get("id") in selected_set]
-        if not chosen_subpoints:
-            raise HTTPException(
-                status_code=400,
-                detail="None of the selected_point_ids match sub-points in this topic.",
-            )
-        lecture_title = payload.custom_title.strip() or topic.get("title", "Lecture Deck")
-        selected_units = [{**unit, "topics": [{**topic, "subpoints": chosen_subpoints}]}]
+        if payload.imported_main_points:
+            filtered_topics = []
+            for mp in payload.imported_main_points:
+                chosen_sps = [
+                    sp.model_dump()
+                    for sp in mp.subpoints
+                    if sp.id in selected_set
+                ]
+                if chosen_sps:
+                    filtered_topics.append(
+                        {
+                            "id": mp.id,
+                            "title": mp.title,
+                            "learning_objective": topic.get("learning_objective", ""),
+                            "subpoints": [
+                                {
+                                    "id": sp["id"],
+                                    "label": sp["label"],
+                                    "slide_title": sp["slide_title"] or sp["label"],
+                                    "bullets": sp["bullets"] or [sp["label"]],
+                                    "formula_or_note": sp["formula_or_note"],
+                                }
+                                for sp in chosen_sps
+                            ],
+                        }
+                    )
+            if not filtered_topics:
+                raise HTTPException(status_code=400, detail="Select at least one sub-point.")
+            lecture_title = payload.custom_title.strip() or topic.get("title", "Lecture Deck")
+            selected_units = [{**unit, "topics": filtered_topics}]
+        else:
+            chosen_subpoints = [sp for sp in topic.get("subpoints", []) if sp.get("id") in selected_set]
+            if not chosen_subpoints:
+                raise HTTPException(
+                    status_code=400,
+                    detail="None of the selected_point_ids match sub-points in this topic.",
+                )
+            lecture_title = payload.custom_title.strip() or topic.get("title", "Lecture Deck")
+            selected_units = [{**unit, "topics": [{**topic, "subpoints": chosen_subpoints}]}]
         course_code = course.get("course_code") or course.get("code") or "Lecture"
     else:
         raise HTTPException(status_code=400, detail="Provide either 'topic_id' or 'doc_id'.")

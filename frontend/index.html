@@ -245,11 +245,13 @@
       unitId: null,
       topicId: null,
       topicPayload: null,
+      syllabusMainPoints: [],
       selectedPointIds: new Set(),
       importedDoc: null,
       importedSelectedIds: new Set(),
       editingSubpointId: null,
       editingMainPointId: null,
+      dragPayload: null,
       inspectOpen: false,
       preset: "full_lecture",
       filterText: "",
@@ -468,171 +470,255 @@
         if (state.selectedPointIds.size === 0 && (data.subpoints || []).length > 0) {
           state.selectedPointIds.add(data.subpoints[0].id);
         }
+        state.syllabusMainPoints = [
+          {
+            id: data.topic_id,
+            title: data.title || "Selected Topic",
+            source_ref: `Unit ${data.unit_number || 1}`,
+            notes: data.learning_objective || "",
+            subpoints: (data.subpoints || []).map((sp) => ({ ...sp, bullets: [...(sp.bullets || [])] })),
+          },
+        ];
         if (state.mode === "syllabus") renderSyllabusCards();
       } catch (err) {
         els.subpointCards.innerHTML = `<p class="muted" style="color:var(--danger);">${escapeHtml(err.message)}</p>`;
       }
     }
 
-    function renderSyllabusCards() {
-      const data = state.topicPayload;
-      if (!data) {
-        els.topicHeading.textContent = "2. Select Sub-point Slides";
-        els.topicObjective.textContent = "No topic available in this unit.";
-        els.subpointCards.innerHTML = `<p class="muted">Add a topic in Admin Bank to begin.</p>`;
-        updateSummary();
-        return;
-      }
+    const DRAG_HANDLE_SVG = `
+      <span class="drag-handle" draggable="true" title="Drag to reorder, indent under Main Point, or drop at root to promote" aria-label="Drag handle">
+        <svg width="14" height="14" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
+          <circle cx="5" cy="3" r="1.4"/><circle cx="11" cy="3" r="1.4"/>
+          <circle cx="5" cy="8" r="1.4"/><circle cx="11" cy="8" r="1.4"/>
+          <circle cx="5" cy="13" r="1.4"/><circle cx="11" cy="13" r="1.4"/>
+        </svg>
+      </span>
+    `;
 
-      els.topicHeading.textContent = data.title || "2. Select Sub-point Slides";
-      els.topicObjective.textContent = data.learning_objective || `Unit ${data.unit_number}: ${data.unit_title}`;
-
-      const query = state.filterText.trim().toLowerCase();
-      const visible = (data.subpoints || []).filter((sp) => {
-        if (!query) return true;
-        return (
-          (sp.label || "").toLowerCase().includes(query) ||
-          (sp.slide_title || "").toLowerCase().includes(query) ||
-          (sp.formula_or_note || "").toLowerCase().includes(query) ||
-          (sp.bullets || []).some((b) => b.toLowerCase().includes(query))
-        );
-      });
-
-      if (!visible.length) {
-        els.subpointCards.innerHTML = `<p class="muted">No sub-points match "${escapeHtml(state.filterText)}".</p>`;
-        updateSummary();
-        return;
-      }
-
-      els.subpointCards.innerHTML = `<div class="subpoint-list" style="margin-left:0;">` + visible
-        .map((sp) => {
-          const checked = state.selectedPointIds.has(sp.id);
-          const bullets = sp.bullets || [];
-          return `
-            <div class="subpoint-item ${checked ? "selected" : ""}" data-sp-id="${sp.id}" role="checkbox" aria-checked="${checked}" tabindex="0">
-              <input type="checkbox" class="sp-checkbox" data-sp-id="${sp.id}" ${checked ? "checked" : ""} aria-label="${escapeHtml(sp.label)}" />
-              <div style="width:100%;">
-                <div style="display:flex;justify-content:space-between;align-items:center;gap:0.5rem;flex-wrap:wrap;">
-                  <span class="subpoint-text">${escapeHtml(sp.label)}</span>
-                  <span class="bullet-count-pill">${bullets.length} bullet${bullets.length === 1 ? "" : "s"}</span>
-                </div>
-                <div class="subpoint-detail"><strong>Slide Title:</strong> ${escapeHtml(sp.slide_title || sp.label)}</div>
-                ${
-                  bullets.length
-                    ? `<div class="subpoint-detail" style="margin-top:0.25rem;">${escapeHtml(bullets[0])}${bullets.length > 1 ? ` (+${bullets.length - 1} more)` : ""}</div>`
-                    : ""
-                }
-                ${
-                  sp.formula_or_note
-                    ? `<div class="subpoint-detail" style="color:#065F46;font-weight:600;margin-top:0.25rem;">${escapeHtml(sp.formula_or_note)}</div>`
-                    : ""
-                }
-              </div>
-            </div>
-          `;
-        })
-        .join("") + `</div>`;
-
-      els.subpointCards.querySelectorAll(".subpoint-item").forEach((card) => {
-        const spId = card.dataset.spId;
-        const toggle = () => {
-          if (state.selectedPointIds.has(spId)) state.selectedPointIds.delete(spId);
-          else state.selectedPointIds.add(spId);
-          renderSyllabusCards();
+    function getActiveTreeContext() {
+      if (state.mode === "import" && state.importedDoc) {
+        return {
+          mainPoints: state.importedDoc.main_points,
+          selectedSet: state.importedSelectedIds,
+          rerender: renderImportedHierarchy,
+          isImport: true,
         };
-        card.addEventListener("click", (e) => {
-          if (e.target.classList.contains("sp-checkbox")) return;
-          toggle();
-        });
-        card.addEventListener("keydown", (e) => {
-          if (e.key === " " || e.key === "Enter") {
-            e.preventDefault();
-            toggle();
-          }
-        });
-        card.querySelector(".sp-checkbox").addEventListener("change", (e) => {
-          if (e.target.checked) state.selectedPointIds.add(spId);
-          else state.selectedPointIds.delete(spId);
-          renderSyllabusCards();
-        });
-      });
-
-      updateSummary();
+      }
+      return {
+        mainPoints: state.syllabusMainPoints,
+        selectedSet: state.selectedPointIds,
+        rerender: renderSyllabusCards,
+        isImport: false,
+      };
     }
 
-    // -----------------------------------------------------------------------
-    // Imported Document Hierarchy in Column 2 (Collapsible Main Points + Inline Edit)
-    // -----------------------------------------------------------------------
-    function renderImportedHierarchy() {
-      const doc = state.importedDoc;
-      if (!doc) {
-        els.pullPointBar.style.display = "none";
-        els.topicHeading.textContent = "2. Import a Document (.pptx, .pdf, .docx, .md)";
-        els.topicObjective.textContent = "Choose a local file on the left to parse headings as Main Points and bullets as Sub-points.";
-        els.subpointCards.innerHTML = `<p class="muted">No document imported yet. Use the <strong>Import Doc</strong> panel on the left to load a <code>.pptx</code>, <code>.pdf</code>, <code>.docx</code>, or <code>.md</code> file offline.</p>`;
-        els.importedMediaArea.style.display = "none";
-        updateSummary();
-        return;
+    function moveMainPoint(mpIdx, delta) {
+      const ctx = getActiveTreeContext();
+      const targetIdx = mpIdx + delta;
+      if (targetIdx < 0 || targetIdx >= ctx.mainPoints.length) return;
+      const [item] = ctx.mainPoints.splice(mpIdx, 1);
+      ctx.mainPoints.splice(targetIdx, 0, item);
+      ctx.rerender();
+    }
+
+    function demoteMainPoint(mpIdx) {
+      const ctx = getActiveTreeContext();
+      if (mpIdx <= 0 || mpIdx >= ctx.mainPoints.length) return;
+      const prevMp = ctx.mainPoints[mpIdx - 1];
+      const [currMp] = ctx.mainPoints.splice(mpIdx, 1);
+      const children = (currMp.subpoints && currMp.subpoints.length)
+        ? currMp.subpoints
+        : [{
+            id: `${currMp.id}-sp-1`,
+            label: currMp.title.slice(0, 58),
+            slide_title: currMp.title,
+            bullets: [currMp.title],
+            formula_or_note: currMp.notes || "",
+          }];
+      prevMp.subpoints.push(...children);
+      ctx.rerender();
+      showToast(`Demoted "${currMp.title}" as Sub-point under "${prevMp.title}".`);
+    }
+
+    function moveSubpoint(mpIdx, spIdx, delta) {
+      const ctx = getActiveTreeContext();
+      const mp = ctx.mainPoints[mpIdx];
+      if (!mp) return;
+      const targetIdx = spIdx + delta;
+      if (targetIdx >= 0 && targetIdx < mp.subpoints.length) {
+        const [item] = mp.subpoints.splice(spIdx, 1);
+        mp.subpoints.splice(targetIdx, 0, item);
+      } else if (targetIdx < 0 && mpIdx > 0) {
+        const [item] = mp.subpoints.splice(spIdx, 1);
+        ctx.mainPoints[mpIdx - 1].subpoints.push(item);
+        if (mp.subpoints.length === 0) ctx.mainPoints.splice(mpIdx, 1);
+      } else if (targetIdx >= mp.subpoints.length && mpIdx + 1 < ctx.mainPoints.length) {
+        const [item] = mp.subpoints.splice(spIdx, 1);
+        ctx.mainPoints[mpIdx + 1].subpoints.unshift(item);
+        if (mp.subpoints.length === 0) ctx.mainPoints.splice(mpIdx, 1);
+      }
+      ctx.rerender();
+    }
+
+    function promoteSubpoint(mpIdx, spIdx) {
+      const ctx = getActiveTreeContext();
+      const mp = ctx.mainPoints[mpIdx];
+      if (!mp) return;
+      const [sp] = mp.subpoints.splice(spIdx, 1);
+      const newMp = {
+        id: `mp-prom-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
+        title: sp.slide_title || sp.label || "Promoted Point",
+        source_ref: "Main Point",
+        notes: sp.formula_or_note || "",
+        subpoints: [sp],
+      };
+      const insertAt = mp.subpoints.length === 0 ? mpIdx : mpIdx + 1;
+      if (mp.subpoints.length === 0) {
+        ctx.mainPoints.splice(mpIdx, 1);
+      }
+      ctx.mainPoints.splice(insertAt, 0, newMp);
+      ctx.rerender();
+      showToast(`Promoted "${sp.label}" to Main Point.`);
+    }
+
+    function handleTreeDrop(dropLevel, targetMpId, dropIndex) {
+      const drag = state.dragPayload;
+      if (!drag) return;
+      const ctx = getActiveTreeContext();
+      const mps = ctx.mainPoints;
+
+      if (dropLevel === "root") {
+        if (drag.kind === "mp") {
+          const fromIdx = mps.findIndex((m) => m.id === drag.mpId);
+          if (fromIdx === -1) return;
+          const [moved] = mps.splice(fromIdx, 1);
+          const adjustedIdx = fromIdx < dropIndex ? dropIndex - 1 : dropIndex;
+          mps.splice(Math.max(0, Math.min(adjustedIdx, mps.length)), 0, moved);
+        } else if (drag.kind === "sp") {
+          const srcIdx = mps.findIndex((m) => m.id === drag.mpId);
+          if (srcIdx === -1) return;
+          const srcMp = mps[srcIdx];
+          const spIdx = srcMp.subpoints.findIndex((s) => s.id === drag.spId);
+          if (spIdx === -1) return;
+          const [sp] = srcMp.subpoints.splice(spIdx, 1);
+          const wasEmpty = srcMp.subpoints.length === 0;
+          if (wasEmpty) mps.splice(srcIdx, 1);
+          const adjustedIdx = (wasEmpty && srcIdx < dropIndex) ? dropIndex - 1 : dropIndex;
+          mps.splice(Math.max(0, Math.min(adjustedIdx, mps.length)), 0, {
+            id: `mp-prom-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
+            title: sp.slide_title || sp.label || "Promoted Point",
+            source_ref: "Main Point",
+            notes: sp.formula_or_note || "",
+            subpoints: [sp],
+          });
+          showToast(`Promoted "${sp.label}" to Main Point.`);
+        }
+      } else if (dropLevel === "sub") {
+        const targetMp = mps.find((m) => m.id === targetMpId);
+        if (!targetMp) return;
+        if (drag.kind === "sp") {
+          const srcIdx = mps.findIndex((m) => m.id === drag.mpId);
+          if (srcIdx === -1) return;
+          const srcMp = mps[srcIdx];
+          const spIdx = srcMp.subpoints.findIndex((s) => s.id === drag.spId);
+          if (spIdx === -1) return;
+          const [sp] = srcMp.subpoints.splice(spIdx, 1);
+          let adjIdx = dropIndex;
+          if (srcMp.id === targetMp.id && spIdx < dropIndex) adjIdx -= 1;
+          targetMp.subpoints.splice(Math.max(0, Math.min(adjIdx, targetMp.subpoints.length)), 0, sp);
+          if (srcMp.subpoints.length === 0 && srcMp.id !== targetMp.id) {
+            mps.splice(srcIdx, 1);
+          }
+        } else if (drag.kind === "mp" && drag.mpId !== targetMpId) {
+          const srcIdx = mps.findIndex((m) => m.id === drag.mpId);
+          if (srcIdx === -1) return;
+          const [srcMp] = mps.splice(srcIdx, 1);
+          const children = (srcMp.subpoints && srcMp.subpoints.length)
+            ? srcMp.subpoints
+            : [{
+                id: `${srcMp.id}-sp-1`,
+                label: srcMp.title.slice(0, 58),
+                slide_title: srcMp.title,
+                bullets: [srcMp.title],
+                formula_or_note: srcMp.notes || "",
+              }];
+          targetMp.subpoints.splice(Math.max(0, Math.min(dropIndex, targetMp.subpoints.length)), 0, ...children);
+          showToast(`Attached "${srcMp.title}" as Sub-point under "${targetMp.title}".`);
+        }
       }
 
-      els.pullPointBar.style.display = "block";
-      els.topicHeading.textContent = `${doc.title} (${doc.doc_type.toUpperCase()})`;
-      els.topicObjective.textContent = `Cached ID: ${doc.doc_id} • ${doc.main_points.length} Main Point(s) • Click any card to toggle or Edit inline.`;
+      state.dragPayload = null;
+      ctx.rerender();
+    }
 
+    function renderTreeCards(mainPoints, selectedSet, isImport) {
       const query = state.filterText.trim().toLowerCase();
-      let html = "";
+      let html = `<div class="ghost-drop-zone is-root" data-drop-level="root" data-drop-index="0">Drop here to place / promote as Main Point</div>`;
 
-      (doc.main_points || []).forEach((mp) => {
+      mainPoints.forEach((mp, mpIdx) => {
         const visibleSubs = (mp.subpoints || []).filter((sp) => {
           if (!query) return true;
           return (
             mp.title.toLowerCase().includes(query) ||
             (sp.label || "").toLowerCase().includes(query) ||
             (sp.slide_title || "").toLowerCase().includes(query) ||
+            (sp.formula_or_note || "").toLowerCase().includes(query) ||
             (sp.bullets || []).some((b) => b.toLowerCase().includes(query))
           );
         });
         if (!visibleSubs.length && query) return;
 
         const allIds = visibleSubs.map((s) => s.id);
-        const selCount = allIds.filter((id) => state.importedSelectedIds.has(id)).length;
+        const selCount = allIds.filter((id) => selectedSet.has(id)).length;
         const mpChecked = allIds.length > 0 && selCount === allIds.length;
         const isEditingMp = state.editingMainPointId === mp.id;
 
         html += `
-          <details class="main-point-card" open data-mp-id="${mp.id}">
+          <details class="main-point-card" open data-mp-id="${mp.id}" data-mp-idx="${mpIdx}">
             <summary class="main-point-summary">
               <div class="main-point-title-row">
                 <input type="checkbox" class="mp-checkbox" data-mp-id="${mp.id}" ${mpChecked ? "checked" : ""} />
                 <span class="unit-badge">${escapeHtml(mp.source_ref || "Section")}</span>
                 ${
                   isEditingMp
-                    ? `<input type="text" class="mp-title-input" data-mp-id="${mp.id}" value="${escapeHtml(mp.title)}" style="max-width:340px;padding:0.3rem 0.55rem;" />`
+                    ? `<input type="text" class="mp-title-input" data-mp-id="${mp.id}" value="${escapeHtml(mp.title)}" style="max-width:300px;padding:0.3rem 0.55rem;" />`
                     : `<strong style="color:var(--brand-text);">${escapeHtml(mp.title)}</strong>`
                 }
               </div>
-              <div style="display:flex;align-items:center;gap:0.45rem;">
-                <span class="muted">${selCount}/${allIds.length}</span>
-                <button type="button" class="btn btn-outline btn-sm btn-edit-mp" data-mp-id="${mp.id}">${isEditingMp ? "Save" : "Rename"}</button>
+              <div class="node-right-controls">
+                <span class="muted" style="margin-right:0.2rem;">${selCount}/${allIds.length}</span>
+                <button type="button" class="tree-btn btn-edit-mp" data-mp-id="${mp.id}">${isEditingMp ? "Save" : "Rename"}</button>
+                <button type="button" class="tree-btn btn-mp-up" data-mp-idx="${mpIdx}" ${mpIdx === 0 ? "disabled" : ""} title="Move Main Point Up">↑</button>
+                <button type="button" class="tree-btn btn-mp-down" data-mp-idx="${mpIdx}" ${mpIdx === mainPoints.length - 1 ? "disabled" : ""} title="Move Main Point Down">↓</button>
+                <button type="button" class="tree-btn btn-mp-demote" data-mp-idx="${mpIdx}" ${mpIdx === 0 ? "disabled" : ""} title="Demote under previous Main Point">Demote</button>
+                <span class="drag-handle-slot" data-drag-kind="mp" data-mp-id="${mp.id}">${DRAG_HANDLE_SVG}</span>
               </div>
             </summary>
-            <div class="main-point-body">
+            <div class="main-point-body has-connectors">
+              <div class="ghost-drop-zone is-indented" data-drop-level="sub" data-target-mp-id="${mp.id}" data-drop-index="0">Drop indented to attach as Sub-point</div>
               ${visibleSubs
-                .map((sp) => {
-                  const checked = state.importedSelectedIds.has(sp.id);
+                .map((sp, visibleIdx) => {
+                  const realSpIdx = mp.subpoints.findIndex((s) => s.id === sp.id);
+                  const checked = selectedSet.has(sp.id);
                   const bullets = sp.bullets || [];
                   const isEditingSp = state.editingSubpointId === sp.id;
+                  const canUp = !(mpIdx === 0 && realSpIdx === 0);
+                  const canDown = !(mpIdx === mainPoints.length - 1 && realSpIdx === mp.subpoints.length - 1);
                   return `
-                    <div class="subpoint-item ${checked ? "selected" : ""}" data-sp-id="${sp.id}" style="flex-direction:column;">
+                    <div class="subpoint-item ${checked ? "selected" : ""}" data-sp-id="${sp.id}" data-mp-id="${mp.id}" style="flex-direction:column;">
                       <div style="display:flex;align-items:flex-start;gap:0.75rem;width:100%;">
-                        <input type="checkbox" class="imp-sp-checkbox" data-sp-id="${sp.id}" ${checked ? "checked" : ""} />
+                        <input type="checkbox" class="tree-sp-checkbox" data-sp-id="${sp.id}" ${checked ? "checked" : ""} />
                         <div style="flex:1;min-width:0;">
                           <div style="display:flex;justify-content:space-between;align-items:center;gap:0.5rem;flex-wrap:wrap;">
                             <span class="subpoint-text">${escapeHtml(sp.label)}</span>
-                            <div style="display:flex;align-items:center;gap:0.4rem;">
+                            <div class="node-right-controls">
                               ${sp.pulled ? `<span class="pulled-pill">Pulled Match</span>` : ""}
                               <span class="bullet-count-pill">${bullets.length} bullet${bullets.length === 1 ? "" : "s"}</span>
-                              <button type="button" class="btn btn-outline btn-sm btn-edit-sp" data-sp-id="${sp.id}">${isEditingSp ? "Close" : "Edit"}</button>
+                              <button type="button" class="tree-btn btn-edit-sp" data-sp-id="${sp.id}">${isEditingSp ? "Close" : "Edit"}</button>
+                              <button type="button" class="tree-btn btn-sp-up" data-mp-idx="${mpIdx}" data-sp-idx="${realSpIdx}" ${canUp ? "" : "disabled"} title="Move Up">↑</button>
+                              <button type="button" class="tree-btn btn-sp-down" data-mp-idx="${mpIdx}" data-sp-idx="${realSpIdx}" ${canDown ? "" : "disabled"} title="Move Down">↓</button>
+                              <button type="button" class="tree-btn btn-sp-promote" data-mp-idx="${mpIdx}" data-sp-idx="${realSpIdx}" title="Promote to Main Point">Promote</button>
+                              <span class="drag-handle-slot" data-drag-kind="sp" data-mp-id="${mp.id}" data-sp-id="${sp.id}">${DRAG_HANDLE_SVG}</span>
                             </div>
                           </div>
                           <div class="subpoint-detail"><strong>Slide Title:</strong> ${escapeHtml(sp.slide_title || sp.label)}</div>
@@ -666,61 +752,43 @@
                           : ""
                       }
                     </div>
+                    <div class="ghost-drop-zone is-indented" data-drop-level="sub" data-target-mp-id="${mp.id}" data-drop-index="${realSpIdx + 1}">Drop indented to attach as Sub-point</div>
                   `;
                 })
                 .join("")}
             </div>
           </details>
+          <div class="ghost-drop-zone is-root" data-drop-level="root" data-drop-index="${mpIdx + 1}">Drop here to place / promote as Main Point</div>
         `;
       });
 
-      els.subpointCards.innerHTML = html || `<p class="muted">No imported points match "${escapeHtml(state.filterText)}".</p>`;
-
-      // Show extracted media thumbnails if any
-      if (doc.media && doc.media.length > 0) {
-        els.importedMediaArea.style.display = "block";
-        els.importedMediaArea.innerHTML = `
-          <div class="media-strip">
-            <span class="muted" style="width:100%;font-weight:600;">Cached Media Assets (${doc.media.length}):</span>
-            ${doc.media
-              .map(
-                (m) =>
-                  `<a href="${m.url}" target="_blank" title="${escapeHtml(m.name)} (Source ${m.page_or_slide})"><img class="media-thumb" src="${m.url}" alt="${escapeHtml(m.name)}" /></a>`
-              )
-              .join("")}
-          </div>
-        `;
-      } else {
-        els.importedMediaArea.style.display = "none";
-      }
-
-      bindImportedTreeEvents();
-      updateSummary();
+      els.subpointCards.innerHTML = html || `<p class="muted">No points match "${escapeHtml(state.filterText)}".</p>`;
+      bindTreeEvents(mainPoints, selectedSet, isImport);
     }
 
-    function bindImportedTreeEvents() {
-      const doc = state.importedDoc;
-      if (!doc) return;
+    function bindTreeEvents(mainPoints, selectedSet, isImport) {
+      const rerender = isImport ? renderImportedHierarchy : renderSyllabusCards;
 
-      // Prevent clicking inside summary buttons/checkboxes/inputs from collapsing <details>
+      // Main Point checkboxes & indeterminate state
       els.subpointCards.querySelectorAll(".mp-checkbox").forEach((cb) => {
-        const mp = doc.main_points.find((m) => m.id === cb.dataset.mpId);
+        const mp = mainPoints.find((m) => m.id === cb.dataset.mpId);
         if (mp) {
           const allIds = mp.subpoints.map((s) => s.id);
-          const sel = allIds.filter((id) => state.importedSelectedIds.has(id)).length;
+          const sel = allIds.filter((id) => selectedSet.has(id)).length;
           cb.indeterminate = sel > 0 && sel < allIds.length;
         }
         cb.addEventListener("click", (e) => e.stopPropagation());
         cb.addEventListener("change", (e) => {
           if (!mp) return;
           mp.subpoints.forEach((sp) => {
-            if (e.target.checked) state.importedSelectedIds.add(sp.id);
-            else state.importedSelectedIds.delete(sp.id);
+            if (e.target.checked) selectedSet.add(sp.id);
+            else selectedSet.delete(sp.id);
           });
-          renderImportedHierarchy();
+          rerender();
         });
       });
 
+      // Rename Main Point
       els.subpointCards.querySelectorAll(".btn-edit-mp").forEach((btn) => {
         btn.addEventListener("click", (e) => {
           e.preventDefault();
@@ -728,15 +796,13 @@
           const mpId = btn.dataset.mpId;
           if (state.editingMainPointId === mpId) {
             const input = els.subpointCards.querySelector(`.mp-title-input[data-mp-id="${mpId}"]`);
-            const mp = doc.main_points.find((m) => m.id === mpId);
-            if (mp && input && input.value.trim()) {
-              mp.title = input.value.trim();
-            }
+            const mp = mainPoints.find((m) => m.id === mpId);
+            if (mp && input && input.value.trim()) mp.title = input.value.trim();
             state.editingMainPointId = null;
           } else {
             state.editingMainPointId = mpId;
           }
-          renderImportedHierarchy();
+          rerender();
         });
       });
 
@@ -745,36 +811,78 @@
         inp.addEventListener("keydown", (e) => {
           if (e.key === "Enter") {
             e.preventDefault();
-            const mp = doc.main_points.find((m) => m.id === inp.dataset.mpId);
+            const mp = mainPoints.find((m) => m.id === inp.dataset.mpId);
             if (mp && inp.value.trim()) mp.title = inp.value.trim();
             state.editingMainPointId = null;
-            renderImportedHierarchy();
+            rerender();
           }
         });
       });
 
+      // Up/Down & Promote/Demote buttons
+      els.subpointCards.querySelectorAll(".btn-mp-up").forEach((btn) => {
+        btn.addEventListener("click", (e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          moveMainPoint(parseInt(btn.dataset.mpIdx, 10), -1);
+        });
+      });
+      els.subpointCards.querySelectorAll(".btn-mp-down").forEach((btn) => {
+        btn.addEventListener("click", (e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          moveMainPoint(parseInt(btn.dataset.mpIdx, 10), 1);
+        });
+      });
+      els.subpointCards.querySelectorAll(".btn-mp-demote").forEach((btn) => {
+        btn.addEventListener("click", (e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          demoteMainPoint(parseInt(btn.dataset.mpIdx, 10));
+        });
+      });
+      els.subpointCards.querySelectorAll(".btn-sp-up").forEach((btn) => {
+        btn.addEventListener("click", (e) => {
+          e.stopPropagation();
+          moveSubpoint(parseInt(btn.dataset.mpIdx, 10), parseInt(btn.dataset.spIdx, 10), -1);
+        });
+      });
+      els.subpointCards.querySelectorAll(".btn-sp-down").forEach((btn) => {
+        btn.addEventListener("click", (e) => {
+          e.stopPropagation();
+          moveSubpoint(parseInt(btn.dataset.mpIdx, 10), parseInt(btn.dataset.spIdx, 10), 1);
+        });
+      });
+      els.subpointCards.querySelectorAll(".btn-sp-promote").forEach((btn) => {
+        btn.addEventListener("click", (e) => {
+          e.stopPropagation();
+          promoteSubpoint(parseInt(btn.dataset.mpIdx, 10), parseInt(btn.dataset.spIdx, 10));
+        });
+      });
+
+      // Subpoint toggle + inline edit
       els.subpointCards.querySelectorAll(".subpoint-item").forEach((card) => {
         const spId = card.dataset.spId;
         card.addEventListener("click", (e) => {
           if (
             e.target.closest(".inline-edit-panel") ||
-            e.target.classList.contains("btn-edit-sp") ||
-            e.target.classList.contains("imp-sp-checkbox")
+            e.target.closest(".node-right-controls") ||
+            e.target.classList.contains("tree-sp-checkbox")
           ) {
             return;
           }
-          if (state.importedSelectedIds.has(spId)) state.importedSelectedIds.delete(spId);
-          else state.importedSelectedIds.add(spId);
-          renderImportedHierarchy();
+          if (selectedSet.has(spId)) selectedSet.delete(spId);
+          else selectedSet.add(spId);
+          rerender();
         });
       });
 
-      els.subpointCards.querySelectorAll(".imp-sp-checkbox").forEach((cb) => {
+      els.subpointCards.querySelectorAll(".tree-sp-checkbox").forEach((cb) => {
         cb.addEventListener("change", (e) => {
           const spId = e.target.dataset.spId;
-          if (e.target.checked) state.importedSelectedIds.add(spId);
-          else state.importedSelectedIds.delete(spId);
-          renderImportedHierarchy();
+          if (e.target.checked) selectedSet.add(spId);
+          else selectedSet.delete(spId);
+          rerender();
         });
       });
 
@@ -783,7 +891,7 @@
           e.stopPropagation();
           const spId = btn.dataset.spId;
           state.editingSubpointId = state.editingSubpointId === spId ? null : spId;
-          renderImportedHierarchy();
+          rerender();
         });
       });
 
@@ -793,7 +901,7 @@
           const spId = btn.dataset.spId;
           const panel = els.subpointCards.querySelector(`.inline-edit-panel[data-edit-sp="${spId}"]`);
           if (!panel) return;
-          for (const mp of doc.main_points) {
+          for (const mp of mainPoints) {
             const sp = mp.subpoints.find((s) => s.id === spId);
             if (sp) {
               const newLabel = panel.querySelector(".edit-sp-label").value.trim();
@@ -811,10 +919,126 @@
             }
           }
           state.editingSubpointId = null;
-          renderImportedHierarchy();
+          rerender();
           showToast("Inline edit saved & synced to Slide Order Preview.");
         });
       });
+
+      // HTML5 Drag & Drop on right-side drag handles & dotted ghost drop-zones
+      els.subpointCards.querySelectorAll(".drag-handle").forEach((handle) => {
+        const slot = handle.closest(".drag-handle-slot");
+        if (!slot) return;
+        const kind = slot.dataset.dragKind;
+        const mpId = slot.dataset.mpId;
+        const spId = slot.dataset.spId || null;
+
+        handle.addEventListener("click", (e) => {
+          e.preventDefault();
+          e.stopPropagation();
+        });
+
+        handle.addEventListener("dragstart", (e) => {
+          e.stopPropagation();
+          state.dragPayload = { kind, mpId, spId };
+          e.dataTransfer.effectAllowed = "move";
+          e.dataTransfer.setData("text/plain", JSON.stringify(state.dragPayload));
+          const cardEl = kind === "mp" ? slot.closest(".main-point-card") : slot.closest(".subpoint-item");
+          if (cardEl && e.dataTransfer.setDragImage) {
+            cardEl.classList.add("is-dragging-node");
+            e.dataTransfer.setDragImage(cardEl, 24, 24);
+          }
+          requestAnimationFrame(() => {
+            els.subpointCards.classList.add("tree-is-dragging");
+          });
+        });
+
+        handle.addEventListener("dragend", () => {
+          state.dragPayload = null;
+          els.subpointCards.classList.remove("tree-is-dragging");
+          els.subpointCards.querySelectorAll(".is-dragging-node").forEach((n) => n.classList.remove("is-dragging-node"));
+          els.subpointCards.querySelectorAll(".is-drop-active").forEach((z) => z.classList.remove("is-drop-active"));
+        });
+      });
+
+      els.subpointCards.querySelectorAll(".ghost-drop-zone").forEach((zone) => {
+        zone.addEventListener("dragover", (e) => {
+          if (!state.dragPayload) return;
+          e.preventDefault();
+          e.dataTransfer.dropEffect = "move";
+          zone.classList.add("is-drop-active");
+        });
+        zone.addEventListener("dragleave", () => {
+          zone.classList.remove("is-drop-active");
+        });
+        zone.addEventListener("drop", (e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          zone.classList.remove("is-drop-active");
+          els.subpointCards.classList.remove("tree-is-dragging");
+          handleTreeDrop(
+            zone.dataset.dropLevel,
+            zone.dataset.targetMpId || null,
+            parseInt(zone.dataset.dropIndex || "0", 10)
+          );
+        });
+      });
+    }
+
+    function renderSyllabusCards() {
+      const data = state.topicPayload;
+      if (!data) {
+        els.topicHeading.textContent = "2. Select Sub-point Slides";
+        els.topicObjective.textContent = "No topic available in this unit.";
+        els.subpointCards.innerHTML = `<p class="muted">Add a topic in Admin Bank to begin.</p>`;
+        updateSummary();
+        return;
+      }
+
+      els.topicHeading.textContent = data.title || "2. Select Sub-point Slides";
+      els.topicObjective.textContent = data.learning_objective || `Unit ${data.unit_number}: ${data.unit_title}`;
+      renderTreeCards(state.syllabusMainPoints, state.selectedPointIds, false);
+      updateSummary();
+    }
+
+    // -----------------------------------------------------------------------
+    // Imported Document Hierarchy in Column 2 (Collapsible Main Points + Inline Edit)
+    // -----------------------------------------------------------------------
+    function renderImportedHierarchy() {
+      const doc = state.importedDoc;
+      if (!doc) {
+        els.pullPointBar.style.display = "none";
+        els.topicHeading.textContent = "2. Import a Document (.pptx, .pdf, .docx, .md)";
+        els.topicObjective.textContent = "Choose a local file on the left to parse headings as Main Points and bullets as Sub-points.";
+        els.subpointCards.innerHTML = `<p class="muted">No document imported yet. Use the <strong>Import Doc</strong> panel on the left to load a <code>.pptx</code>, <code>.pdf</code>, <code>.docx</code>, or <code>.md</code> file offline.</p>`;
+        els.importedMediaArea.style.display = "none";
+        updateSummary();
+        return;
+      }
+
+      els.pullPointBar.style.display = "block";
+      els.topicHeading.textContent = `${doc.title} (${doc.doc_type.toUpperCase()})`;
+      els.topicObjective.textContent = `Cached ID: ${doc.doc_id} • ${doc.main_points.length} Main Point(s) • Drag handles or use Promote/Demote & Up/Down.`;
+
+      renderTreeCards(doc.main_points || [], state.importedSelectedIds, true);
+
+      if (doc.media && doc.media.length > 0) {
+        els.importedMediaArea.style.display = "block";
+        els.importedMediaArea.innerHTML = `
+          <div class="media-strip">
+            <span class="muted" style="width:100%;font-weight:600;">Cached Media Assets (${doc.media.length}):</span>
+            ${doc.media
+              .map(
+                (m) =>
+                  `<a href="${m.url}" target="_blank" title="${escapeHtml(m.name)} (Source ${m.page_or_slide})"><img class="media-thumb" src="${m.url}" alt="${escapeHtml(m.name)}" /></a>`
+              )
+              .join("")}
+          </div>
+        `;
+      } else {
+        els.importedMediaArea.style.display = "none";
+      }
+
+      updateSummary();
     }
 
     function buildSlideOrder() {
@@ -856,7 +1080,12 @@
 
       // Syllabus mode
       const data = state.topicPayload;
-      const chosen = (data?.subpoints || []).filter((sp) => state.selectedPointIds.has(sp.id));
+      const chosen = [];
+      state.syllabusMainPoints.forEach((mp) => {
+        mp.subpoints.forEach((sp) => {
+          if (state.selectedPointIds.has(sp.id)) chosen.push(sp);
+        });
+      });
       slides.push({ label: `Title: ${els.customDeckTitle.value.trim() || data?.title || "Lecture"}`, isContent: false });
 
       if (chosen.length > 0) {
@@ -1185,7 +1414,9 @@
         );
         renderImportedHierarchy();
       } else {
-        (state.topicPayload?.subpoints || []).forEach((sp) => state.selectedPointIds.add(sp.id));
+        (state.syllabusMainPoints || []).forEach((mp) =>
+          (mp.subpoints || []).forEach((sp) => state.selectedPointIds.add(sp.id))
+        );
         renderSyllabusCards();
       }
     });
@@ -1240,6 +1471,7 @@
               topic_id: state.topicId,
               faculty_name: els.facultyName.value.trim() || "Faculty Member",
               selected_point_ids: chosenIds,
+              imported_main_points: state.syllabusMainPoints,
               custom_title: els.customDeckTitle.value.trim(),
               custom_bullets: getCustomBullets(),
               deck_preset: state.preset,
