@@ -617,7 +617,7 @@ def _prepare_deck_inputs(
         if not filtered_topics:
             raise HTTPException(status_code=400, detail="Select at least one imported sub-point.")
 
-        course_code = payload.course_code.strip() or cached.get("doc_type", "DOC").upper()
+        course_code = payload.course_code.strip() or cached.get("course_code", "").strip() or "LECTURE"
         department = payload.department.strip() or institution.get("department", "Academic Department")
         if payload.custom_title.strip():
             lecture_title = payload.custom_title.strip()

@@ -1192,7 +1192,6 @@ def compile_lecture_pptx(
     pill_bg = theme.get("pill_bg", t_tint)
 
     _set_slide_bg(title_slide, cover_bg)
-    _add_rect(title_slide, 0, 0, SLIDE_WIDTH_IN, SLIDE_HEIGHT_IN, cover_bg)
     # Slim top & bottom horizontal accent rules + left accent bar
     _add_rect(title_slide, 0, 0, SLIDE_WIDTH_IN, 0.08, t_primary)
     _add_rect(title_slide, 0, SLIDE_HEIGHT_IN - 0.08, SLIDE_WIDTH_IN, 0.08, t_primary)
@@ -1226,31 +1225,46 @@ def compile_lecture_pptx(
     right_w = SLIDE_WIDTH_IN - MARGIN_X - right_x  # 4.98"
     bottom_limit = 6.32 if include_slide_jumps else 7.05
 
-    # LEFT ZONE 1: Course / Chapter / Mode Pill
-    pill_text = f"{course_code}  •  {department.upper()}  •  {preset_badges[preset]}"
-    pill_w = min(left_w, max(4.10, len(pill_text) * 0.108 + 0.60))
+    # LEFT ZONE 1: Compact Mode Tag + Clean Inline Department Header (no oversized stretched button box)
+    mode_tag = preset_badges[preset]
+    tag_w = min(2.25, max(1.45, len(mode_tag) * 0.105 + 0.42))
     _add_rect(
         title_slide,
         left_x,
         0.34,
-        pill_w,
-        0.40,
-        pill_bg,
-        line_color=t_primary,
-        line_pt=0.9,
+        tag_w,
+        0.34,
+        t_primary,
         rounded=True,
     )
     _add_textbox(
         title_slide,
-        left_x + 0.12,
+        left_x + 0.06,
         0.35,
-        pill_w - 0.24,
-        0.38,
-        pill_text,
+        tag_w - 0.12,
+        0.32,
+        mode_tag,
+        font_size=10,
+        bold=True,
+        color=CARD_WHITE,
+        align=PP_ALIGN.CENTER,
+        valign=MSO_ANCHOR.MIDDLE,
+    )
+    header_sub = (
+        f"{department.upper()}"
+        if course_code.upper() in ("", "COURSE", "LECTURE", "DOC", "PDF")
+        else f"{course_code.upper()}  •  {department.upper()}"
+    )
+    _add_textbox(
+        title_slide,
+        left_x + tag_w + 0.18,
+        0.35,
+        left_w - tag_w - 0.18,
+        0.32,
+        header_sub,
         font_size=11,
         bold=True,
-        color=cover_title_fg,
-        align=PP_ALIGN.CENTER,
+        color=cover_sub_fg,
         valign=MSO_ANCHOR.MIDDLE,
     )
 
@@ -1258,7 +1272,7 @@ def compile_lecture_pptx(
     _add_textbox(
         title_slide,
         left_x,
-        0.88,
+        0.84,
         left_w,
         0.30,
         f"CHAPTER: {chapter_name.upper()}",
@@ -1352,13 +1366,15 @@ def compile_lecture_pptx(
         bold=True,
         color=cover_sub_fg,
     )
+    has_real_course = course_code.upper() not in ("", "COURSE", "LECTURE", "DOC", "PDF")
+    date_course_line = f"Date: {today_display}   |   Course: {course_code}" if has_real_course else f"Date: {today_display}"
     _add_textbox(
         title_slide,
         left_x + 0.28,
         meta_top + 1.50,
         left_w - 0.48,
         0.36,
-        f"Date: {today_display}   |   Course: {course_code}",
+        date_course_line,
         font_size=15,
         bold=True,
         color=t_primary,
