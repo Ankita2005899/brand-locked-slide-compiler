@@ -68,17 +68,17 @@ TEXT_BODY = RGBColor(30, 41, 59)             # #1E293B
 TEXT_MUTED = RGBColor(100, 116, 139)         # #64748B
 SLATE_LIGHT = RGBColor(203, 213, 225)        # #CBD5E1 light body on dark navy
 
-TITLE_PT_COVER = 34
-TITLE_PT_SECTION = 32
-TITLE_PT_SLIDE = 28
-BODY_PT_PRIMARY = 16
-BODY_PT_COMPACT = 15
-FOOTER_PT = 11
+TITLE_PT_COVER = 38
+TITLE_PT_SECTION = 34
+TITLE_PT_SLIDE = 32
+BODY_PT_PRIMARY = 18
+BODY_PT_COMPACT = 17
+FOOTER_PT = 12
 
-CHARS_PER_LINE = 84
+CHARS_PER_LINE = 68
 MAX_BULLET_CHARS = 240
-MAX_LINES_WITH_CALLOUT = 12
-MAX_LINES_NO_CALLOUT = 15
+MAX_LINES_WITH_CALLOUT = 10
+MAX_LINES_NO_CALLOUT = 13
 
 
 def _rgb_hex(c: RGBColor) -> str:
@@ -437,14 +437,14 @@ def _add_content_chrome(
     _add_rect(slide, 0, 0, 0.18, SLIDE_HEIGHT_IN, left_bar)
     _add_rect(slide, 0.18, 0, SLIDE_WIDTH_IN - 0.18, 0.08, top_bar)
 
-    # Consistent background-removed institutional logo in the exact top-right corner of every slide
+    # Consistent background-removed institutional logo in the exact top-right corner of every slide (large & legible)
     logo_rect = _place_logo_seamless(
         slide,
         logo_path,
-        SLIDE_WIDTH_IN - MARGIN_X - 1.60,
-        0.16,
-        1.60,
-        0.92,
+        SLIDE_WIDTH_IN - MARGIN_X - 2.10,
+        0.14,
+        2.10,
+        1.14,
         align_right=True,
     )
     inst_right = (logo_rect[0] - 0.25) if logo_rect else (SLIDE_WIDTH_IN - MARGIN_X)
@@ -453,11 +453,11 @@ def _add_content_chrome(
     _add_textbox(
         slide,
         0.65,
-        0.24,
+        0.20,
         inst_w,
-        0.28,
+        0.32,
         institution_name.upper(),
-        font_size=11,
+        font_size=13,
         bold=True,
         color=title_fg,
         font_name=FONT_HEADING,
@@ -467,9 +467,9 @@ def _add_content_chrome(
         0.65,
         0.52,
         inst_w,
-        0.26,
+        0.28,
         department or "Academic Department",
-        font_size=10,
+        font_size=12,
         color=meta_fg,
         font_name=FONT_BODY,
     )
@@ -505,9 +505,9 @@ def _add_locked_footer(
         0.65,
         FOOTER_TOP + 0.06,
         4.60,
-        0.34,
+        0.36,
         f"{faculty_name}  |  {department}",
-        font_size=10,
+        font_size=FOOTER_PT,
         color=text_col,
         valign=MSO_ANCHOR.MIDDLE,
     )
@@ -515,22 +515,22 @@ def _add_locked_footer(
         slide,
         5.25,
         FOOTER_TOP + 0.06,
-        4.10,
-        0.34,
+        4.00,
+        0.36,
         f"{topic_label} — {mode_lbl}",
-        font_size=10,
+        font_size=FOOTER_PT,
         color=text_col,
         align=PP_ALIGN.CENTER,
         valign=MSO_ANCHOR.MIDDLE,
     )
     _add_textbox(
         slide,
-        9.40,
+        9.25,
         FOOTER_TOP + 0.06,
-        SLIDE_WIDTH_IN - MARGIN_X - 9.40,
-        0.34,
+        SLIDE_WIDTH_IN - MARGIN_X - 9.25,
+        0.36,
         f"{date_part}Slide {slide_num} of {total_slides}",
-        font_size=10,
+        font_size=FOOTER_PT,
         bold=True,
         color=num_col,
         align=PP_ALIGN.RIGHT,
@@ -639,13 +639,13 @@ def _render_bullet_card_slide(
     has_images = len(valid_images) > 0
 
     # Big bold slide title + Faculty | Preset + pill badge row (aligned cleanly away from top-right logo)
-    title_pt = TITLE_PT_SLIDE if len(heading) <= 46 else 22
+    title_pt = TITLE_PT_SLIDE if len(heading) <= 42 else 25
     _add_textbox(
         slide,
         0.65,
-        0.96,
-        10.35,
-        0.60,
+        0.92,
+        10.05,
+        0.64,
         heading,
         font_size=title_pt,
         bold=True,
@@ -658,27 +658,28 @@ def _render_bullet_card_slide(
     _add_textbox(
         slide,
         0.65,
-        1.60,
-        4.60,
-        0.34,
+        1.58,
+        5.20,
+        0.36,
         sub_text,
-        font_size=13,
+        font_size=15,
+        bold=True,
         color=t.get("header_meta_fg", TEXT_MUTED),
         valign=MSO_ANCHOR.MIDDLE,
     )
 
     badge_txt = (pill_label or badge_label or t["label"]).upper()[:32]
-    pill_x = 0.65 + min(4.30, max(2.20, len(sub_text) * 0.115 + 0.25))
-    pill_w = min(4.80, max(1.85, len(badge_txt) * 0.095 + 0.45))
-    _add_rect(slide, pill_x, 1.61, pill_w, 0.30, pill_bg, line_color=t.get("callout_border"), line_pt=0.75, rounded=True)
+    pill_x = 0.65 + min(4.90, max(2.60, len(sub_text) * 0.125 + 0.35))
+    pill_w = min(4.80, max(2.05, len(badge_txt) * 0.11 + 0.50))
+    _add_rect(slide, pill_x, 1.59, pill_w, 0.34, pill_bg, line_color=t.get("callout_border"), line_pt=0.75, rounded=True)
     _add_textbox(
         slide,
         pill_x + 0.08,
-        1.62,
+        1.60,
         pill_w - 0.16,
-        0.28,
+        0.32,
         badge_txt,
-        font_size=9,
+        font_size=11,
         bold=True,
         color=t_dark,
         align=PP_ALIGN.CENTER,
@@ -686,9 +687,9 @@ def _render_bullet_card_slide(
     )
 
     has_callout = bool(callout_text.strip())
-    callout_h = 0.80 if has_callout else 0.0
+    callout_h = 0.90 if has_callout else 0.0
     callout_top = FOOTER_TOP - callout_h - 0.10
-    body_top = 2.14
+    body_top = 2.12
     body_bottom = (callout_top - 0.12) if has_callout else (FOOTER_TOP - 0.16)
 
     center_x = 6.32 if has_images else 6.66
@@ -702,31 +703,30 @@ def _render_bullet_card_slide(
         _add_rect(slide, center_x, body_top, 0.015, body_bottom - body_top, RULE_SUBTLE)
 
     if has_images:
-        # Put ALL bullets cleanly in Left Column so Right Column renders a LARGE full-detail diagram!
         _add_textbox(
             slide,
             left_x,
             body_top,
             col_w,
-            0.32,
+            0.36,
             "●  Core Concepts",
-            font_size=15,
+            font_size=18,
             bold=True,
             color=t_primary,
             font_name=FONT_HEADING,
         )
         lb = slide.shapes.add_textbox(
             Inches(left_x),
-            Inches(body_top + 0.40),
+            Inches(body_top + 0.44),
             Inches(col_w),
-            Inches(body_bottom - (body_top + 0.40)),
+            Inches(body_bottom - (body_top + 0.44)),
         )
         ltf = lb.text_frame
         ltf.word_wrap = True
-        b_pt = 15 if len(bullets) <= 3 else 14
+        b_pt = BODY_PT_PRIMARY if len(bullets) <= 3 else BODY_PT_COMPACT
         for idx_b, b_txt in enumerate(bullets):
             p = ltf.paragraphs[0] if idx_b == 0 else ltf.add_paragraph()
-            p.space_after = Pt(11 if len(bullets) <= 3 else 9)
+            p.space_after = Pt(12 if len(bullets) <= 3 else 8)
             r = p.add_run()
             prefix = f"{step_prefix} {start_index + idx_b}: " if step_prefix else "•  "
             r.text = f"{prefix}{b_txt}"
@@ -739,17 +739,16 @@ def _render_bullet_card_slide(
             right_x,
             body_top,
             right_col_w,
-            0.32,
+            0.36,
             "●  Visual Diagram",
-            font_size=15,
+            font_size=18,
             bold=True,
             color=t_primary,
             font_name=FONT_HEADING,
         )
 
-        # Full-column diagram placement maximizing detail without overlapping callout or footer
-        diag_top = body_top + 0.38
-        caption_h = 0.28
+        diag_top = body_top + 0.42
+        caption_h = 0.30
         avail_h = max(1.6, body_bottom - diag_top - caption_h - 0.06)
         num_imgs = len(valid_images)
         slot_gap = 0.16
@@ -775,14 +774,13 @@ def _render_bullet_card_slide(
                 slot_w,
                 caption_h,
                 _friendly_image_caption(img_path, i_idx + 1, heading),
-                font_size=10,
+                font_size=12,
                 italic=True,
                 color=TEXT_MUTED,
                 align=PP_ALIGN.CENTER,
                 valign=MSO_ANCHOR.MIDDLE,
             )
     else:
-        # No diagram: clean 2-column balanced split (or single wide column when 1-2 bullets)
         if use_two_cols:
             mid = (len(bullets) + 1) // 2
             col_specs = [
@@ -799,27 +797,26 @@ def _render_bullet_card_slide(
                 cx,
                 body_top,
                 cw,
-                0.34,
+                0.36,
                 c_title,
-                font_size=15,
+                font_size=18,
                 bold=True,
                 color=t_primary,
                 font_name=FONT_HEADING,
             )
-            tb = slide.shapes.add_textbox(Inches(cx), Inches(body_top + 0.44), Inches(cw), Inches(body_bottom - (body_top + 0.44)))
+            tb = slide.shapes.add_textbox(Inches(cx), Inches(body_top + 0.46), Inches(cw), Inches(body_bottom - (body_top + 0.46)))
             tf = tb.text_frame
             tf.word_wrap = True
             for idx_b, b_txt in enumerate(c_bullets):
                 p = tf.paragraphs[0] if idx_b == 0 else tf.add_paragraph()
-                p.space_after = Pt(12)
+                p.space_after = Pt(14)
                 r = p.add_run()
                 prefix = f"{step_prefix} {start_index + base_offset + idx_b}: " if step_prefix else "•  "
                 r.text = f"{prefix}{b_txt}"
                 r.font.name = FONT_BODY
-                r.font.size = Pt(15)
+                r.font.size = Pt(BODY_PT_PRIMARY)
                 r.font.color.rgb = body_fg
 
-    # Distinct Key Takeaway callout block (clean rounded card inside margins, zero overlap)
     if has_callout:
         bar_left = 0.65
         bar_w = CONTENT_WIDTH - 0.10
@@ -830,7 +827,7 @@ def _render_bullet_card_slide(
             bar_w,
             callout_h,
             t_tint,
-            line_color=theme.get("callout_border"),
+            line_color=t.get("callout_border"),
             line_pt=0.9,
             rounded=True,
         )
@@ -840,20 +837,20 @@ def _render_bullet_card_slide(
             bar_left + 0.22,
             callout_top + 0.06,
             bar_w - 0.34,
-            0.22,
+            0.26,
             callout_title.upper(),
-            font_size=9,
+            font_size=11,
             bold=True,
             color=t_primary,
         )
         _add_textbox(
             slide,
             bar_left + 0.22,
-            callout_top + 0.28,
+            callout_top + 0.32,
             bar_w - 0.34,
-            0.48,
+            0.52,
             callout_text,
-            font_size=12,
+            font_size=14,
             bold=True,
             color=t_dark,
             valign=MSO_ANCHOR.MIDDLE,
@@ -1159,13 +1156,13 @@ def compile_lecture_pptx(
 
     # LEFT ZONE 1: Course / Chapter / Mode Pill
     pill_text = f"{course_code}  •  {department.upper()}  •  {preset_badges[preset]}"
-    pill_w = min(left_w, max(3.60, len(pill_text) * 0.092 + 0.55))
+    pill_w = min(left_w, max(4.10, len(pill_text) * 0.108 + 0.60))
     _add_rect(
         title_slide,
         left_x,
-        0.38,
-        pill_w,
         0.34,
+        pill_w,
+        0.40,
         pill_bg,
         line_color=t_primary,
         line_pt=0.9,
@@ -1174,11 +1171,11 @@ def compile_lecture_pptx(
     _add_textbox(
         title_slide,
         left_x + 0.12,
-        0.39,
+        0.35,
         pill_w - 0.24,
-        0.32,
+        0.38,
         pill_text,
-        font_size=9,
+        font_size=11,
         bold=True,
         color=cover_title_fg,
         align=PP_ALIGN.CENTER,
@@ -1191,20 +1188,20 @@ def compile_lecture_pptx(
         left_x,
         0.88,
         left_w,
-        0.28,
+        0.30,
         f"CHAPTER: {chapter_name.upper()}",
-        font_size=11,
+        font_size=13,
         bold=True,
         color=cover_meta_accent,
         font_name=FONT_HEADING,
     )
-    hero_pt = 32 if len(hero_title) <= 38 else (27 if len(hero_title) <= 64 else 23)
+    hero_pt = 40 if len(hero_title) <= 32 else (34 if len(hero_title) <= 56 else 28)
     _add_textbox(
         title_slide,
         left_x,
-        1.18,
+        1.20,
         left_w,
-        1.48,
+        1.56,
         hero_title,
         font_size=hero_pt,
         bold=True,
@@ -1221,19 +1218,19 @@ def compile_lecture_pptx(
     _add_textbox(
         title_slide,
         left_x,
-        2.72,
+        2.80,
         left_w,
         0.54,
         subtitle_str,
-        font_size=14,
+        font_size=16,
         bold=True,
         color=cover_sub_fg,
         valign=MSO_ANCHOR.MIDDLE,
     )
-    _add_rect(title_slide, left_x, 3.36, 2.80, 0.045, t_primary)
+    _add_rect(title_slide, left_x, 3.42, 3.00, 0.05, t_primary)
 
     # LEFT ZONE 3: Compact Faculty & Session Metadata Card (fills remaining left vertical span evenly)
-    meta_top = 3.60
+    meta_top = 3.64
     meta_h = bottom_limit - meta_top
     _add_rect(
         title_slide,
@@ -1250,11 +1247,11 @@ def compile_lecture_pptx(
     _add_textbox(
         title_slide,
         left_x + 0.28,
-        meta_top + 0.20,
+        meta_top + 0.18,
         left_w - 0.48,
-        0.26,
+        0.28,
         f"PRESENTED BY  •  {inst_name.upper()}",
-        font_size=10,
+        font_size=12,
         bold=True,
         color=cover_meta_accent,
         font_name=FONT_HEADING,
@@ -1262,11 +1259,11 @@ def compile_lecture_pptx(
     _add_textbox(
         title_slide,
         left_x + 0.28,
-        meta_top + 0.52,
+        meta_top + 0.50,
         left_w - 0.48,
-        0.50,
+        0.54,
         faculty_name,
-        font_size=22,
+        font_size=26,
         bold=True,
         color=cover_title_fg,
         font_name=FONT_HEADING,
@@ -1275,28 +1272,27 @@ def compile_lecture_pptx(
     _add_textbox(
         title_slide,
         left_x + 0.28,
-        meta_top + 1.10,
+        meta_top + 1.12,
         left_w - 0.48,
-        0.34,
+        0.36,
         f"Department: {department}",
-        font_size=12,
+        font_size=15,
         bold=True,
         color=cover_sub_fg,
     )
     _add_textbox(
         title_slide,
         left_x + 0.28,
-        meta_top + 1.44,
+        meta_top + 1.50,
         left_w - 0.48,
-        0.34,
+        0.36,
         f"Date: {today_display}   |   Course: {course_code}",
-        font_size=12,
+        font_size=15,
         bold=True,
         color=t_primary,
     )
 
-    # Bottom stat pills inside Left Metadata Card
-    chip_y = meta_top + meta_h - 0.58
+    chip_y = meta_top + meta_h - 0.56
     chips = [
         f"{max(1, len(unique_topics))} Topic(s)",
         f"{max(1, len(subtopic_titles))} Subtopic(s)",
@@ -1304,16 +1300,16 @@ def compile_lecture_pptx(
     ]
     cx = left_x + 0.28
     for ch_txt in chips:
-        cw = min(2.15, max(1.30, len(ch_txt) * 0.105 + 0.35))
-        _add_rect(title_slide, cx, chip_y, cw, 0.34, pill_bg, line_color=t_primary, line_pt=0.8, rounded=True)
+        cw = min(2.35, max(1.45, len(ch_txt) * 0.12 + 0.42))
+        _add_rect(title_slide, cx, chip_y, cw, 0.38, pill_bg, line_color=t_primary, line_pt=0.8, rounded=True)
         _add_textbox(
             title_slide,
             cx + 0.06,
             chip_y + 0.01,
             cw - 0.12,
-            0.32,
+            0.36,
             ch_txt,
-            font_size=9,
+            font_size=11,
             bold=True,
             color=cover_title_fg,
             align=PP_ALIGN.CENTER,
@@ -1321,14 +1317,14 @@ def compile_lecture_pptx(
         )
         cx += cw + 0.16
 
-    # RIGHT ZONE 1: Borderless Institutional Crest + Identity (no white box or drop shadow)
-    crest_box_h = 1.24
+    # RIGHT ZONE 1: Large Borderless Institutional Crest + Identity (no white box or drop shadow)
+    crest_box_h = 1.52
     crest_rect = _place_logo_seamless(
         title_slide,
         logo_path,
         right_x,
-        0.34,
-        1.30,
+        0.24,
+        1.65,
         crest_box_h,
         align_left=True,
     )
@@ -1337,11 +1333,11 @@ def compile_lecture_pptx(
     _add_textbox(
         title_slide,
         inst_rx,
-        0.46,
+        0.34,
         inst_rw,
-        0.54,
+        0.64,
         inst_name.upper(),
-        font_size=11,
+        font_size=14,
         bold=True,
         color=cover_title_fg,
         font_name=FONT_HEADING,
@@ -1352,14 +1348,14 @@ def compile_lecture_pptx(
         inst_rx,
         1.02,
         inst_rw,
-        0.44,
+        0.52,
         department,
-        font_size=10,
+        font_size=12,
         color=cover_sub_fg,
     )
 
-    # RIGHT ZONE 2: Deck Overview / Topics & Subtopics Summary Card (zero "..." truncation)
-    ov_top = 1.78
+    # RIGHT ZONE 2: Deck Overview / Topics & Subtopics Summary Card (zero "..." truncation, bigger text)
+    ov_top = 1.92
     ov_h = bottom_limit - ov_top
     _add_rect(
         title_slide,
@@ -1378,31 +1374,30 @@ def compile_lecture_pptx(
         right_x + 0.24,
         ov_top + 0.16,
         right_w - 0.38,
-        0.32,
+        0.34,
         "●  TOPICS & SUBTOPICS TODAY",
-        font_size=11,
+        font_size=14,
         bold=True,
         color=cover_meta_accent,
         font_name=FONT_HEADING,
     )
-    _add_rect(title_slide, right_x + 0.24, ov_top + 0.52, right_w - 0.42, 0.015, RULE_SUBTLE)
+    _add_rect(title_slide, right_x + 0.24, ov_top + 0.56, right_w - 0.42, 0.015, RULE_SUBTLE)
 
-    # Build full untruncated list (no "..." clipping) that fits cleanly inside the card
     overview_items = subtopic_titles if subtopic_titles else (unique_topics or [hero_title])
-    max_items_fit = 8 if ov_h >= 4.8 else 6
+    max_items_fit = 6 if ov_h >= 4.6 else 5
     shown_items = overview_items[:max_items_fit]
-    list_pt = 12 if len(shown_items) <= 4 else (11 if len(shown_items) <= 6 else 10)
+    list_pt = 15 if len(shown_items) <= 3 else (13.5 if len(shown_items) <= 5 else 12)
     ov_box = title_slide.shapes.add_textbox(
         Inches(right_x + 0.24),
-        Inches(ov_top + 0.64),
+        Inches(ov_top + 0.68),
         Inches(right_w - 0.40),
-        Inches(ov_h - 1.10),
+        Inches(ov_h - 1.16),
     )
     ov_tf = ov_box.text_frame
     ov_tf.word_wrap = True
     for o_idx, o_txt in enumerate(shown_items):
         p = ov_tf.paragraphs[0] if o_idx == 0 else ov_tf.add_paragraph()
-        p.space_after = Pt(7 if len(shown_items) <= 5 else 4)
+        p.space_after = Pt(8 if len(shown_items) <= 4 else 5)
         r = p.add_run()
         r.text = f"{o_idx + 1}.  {o_txt}"
         r.font.name = FONT_BODY
@@ -1412,16 +1407,16 @@ def compile_lecture_pptx(
     footer_tag_txt = (
         f"+ {len(overview_items) - max_items_fit} more subtopic(s) covered  •  {chapter_name}"
         if len(overview_items) > max_items_fit
-        else f"Chapter Continuity: {chapter_name}"
+        else f"Chapter: {chapter_name}"
     )
     _add_textbox(
         title_slide,
         right_x + 0.24,
-        ov_top + ov_h - 0.38,
+        ov_top + ov_h - 0.40,
         right_w - 0.40,
-        0.28,
+        0.30,
         footer_tag_txt,
-        font_size=9,
+        font_size=11,
         italic=True,
         color=cover_sub_fg,
     )
@@ -1717,9 +1712,9 @@ def compile_lecture_pptx(
         _add_textbox(
             sum_slide,
             0.65,
-            1.02,
-            CONTENT_WIDTH - 0.10,
-            0.58,
+            0.94,
+            10.05,
+            0.64,
             closing_heading,
             font_size=TITLE_PT_SLIDE,
             bold=True,
@@ -1730,11 +1725,12 @@ def compile_lecture_pptx(
         _add_textbox(
             sum_slide,
             0.65,
-            1.62,
-            4.80,
-            0.34,
+            1.58,
+            5.40,
+            0.36,
             f"{faculty_name}  |  {closing_bc}",
-            font_size=13,
+            font_size=15,
+            bold=True,
             color=theme.get("header_meta_fg", TEXT_MUTED),
             valign=MSO_ANCHOR.MIDDLE,
         )
@@ -1745,9 +1741,9 @@ def compile_lecture_pptx(
             0.65,
             2.22,
             5.72,
-            0.34,
+            0.36,
             f"●  {left_card_title}",
-            font_size=15,
+            font_size=18,
             bold=True,
             color=t_primary,
             font_name=FONT_HEADING,
@@ -1756,9 +1752,9 @@ def compile_lecture_pptx(
         topic_box = sum_slide.shapes.add_textbox(Inches(0.65), Inches(2.68), Inches(5.72), Inches(4.10))
         tf = topic_box.text_frame
         tf.word_wrap = True
-        for idx, item in enumerate(all_subpoints[:7]):
+        for idx, item in enumerate(all_subpoints[:6]):
             p = tf.paragraphs[0] if idx == 0 else tf.add_paragraph()
-            p.space_after = Pt(10)
+            p.space_after = Pt(12)
             r = p.add_run()
             sp = item["sp"]
             if preset == "revision" and sp.get("formula_or_note"):
@@ -1790,7 +1786,7 @@ def compile_lecture_pptx(
             5.30,
             0.38,
             "●  " + ("Lab Submission & Notes" if preset == "practical" else "Faculty Notes & Next Steps"),
-            font_size=16,
+            font_size=18,
             bold=True,
             color=t_primary,
         )
