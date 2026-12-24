@@ -134,6 +134,28 @@
             </div>
           </div>
           <div class="card-body">
+            <!-- Pull Missing Point from Uploaded Doc + Manual Paste Fallback -->
+            <div id="pull-point-bar" class="pull-point-bar" style="display:none;">
+              <div style="display:flex;justify-content:space-between;align-items:center;gap:0.5rem;flex-wrap:wrap;margin-bottom:0.55rem;">
+                <strong style="font-size:0.86rem;color:var(--brand-primary);">Pull Missing Point from Uploaded Doc</strong>
+                <button type="button" class="btn btn-outline btn-sm" id="btn-toggle-manual-paste">Manual Paste Fallback</button>
+              </div>
+              <div class="pull-input-row">
+                <input type="text" id="pull-query-input" placeholder="Search missing slide, heading, formula, or paragraph..." />
+                <button type="button" class="btn btn-primary btn-sm" id="btn-pull-point" style="flex-shrink:0;">Pull from Doc</button>
+              </div>
+              <div id="manual-paste-panel" class="manual-paste-panel" style="display:none;">
+                <div class="muted" style="font-size:0.77rem;">
+                  For scanned PDFs or unreadable sections, paste the heading and text directly below:
+                </div>
+                <input type="text" id="manual-paste-title" placeholder="Point / Slide Title (e.g., Theorem 2: Convergence)" />
+                <textarea id="manual-paste-text" rows="3" placeholder="Paste paragraph or bullet lines (one bullet per line)..."></textarea>
+                <div style="display:flex;justify-content:flex-end;gap:0.5rem;">
+                  <button type="button" class="btn btn-accent btn-sm" id="btn-add-manual-paste">+ Add Pasted Point as Checked Card</button>
+                </div>
+              </div>
+            </div>
+
             <div id="subpoint-cards">
               <p class="muted">Loading syllabus catalog...</p>
             </div>
@@ -259,6 +281,14 @@
       selectedSlidesBadge: document.getElementById("selected-slides-badge"),
       topicHeading: document.getElementById("topic-heading"),
       topicObjective: document.getElementById("topic-objective"),
+      pullPointBar: document.getElementById("pull-point-bar"),
+      pullQueryInput: document.getElementById("pull-query-input"),
+      btnPullPoint: document.getElementById("btn-pull-point"),
+      btnToggleManualPaste: document.getElementById("btn-toggle-manual-paste"),
+      manualPastePanel: document.getElementById("manual-paste-panel"),
+      manualPasteTitle: document.getElementById("manual-paste-title"),
+      manualPasteText: document.getElementById("manual-paste-text"),
+      btnAddManualPaste: document.getElementById("btn-add-manual-paste"),
       subpointCards: document.getElementById("subpoint-cards"),
       importedMediaArea: document.getElementById("imported-media-area"),
       rawInspectArea: document.getElementById("raw-inspect-area"),
@@ -325,6 +355,7 @@
       els.panelImport.style.display = isSyllabus ? "none" : "block";
 
       if (isSyllabus) {
+        els.pullPointBar.style.display = "none";
         els.importedMediaArea.style.display = "none";
         els.rawInspectArea.style.display = "none";
         const course = getCourse();
@@ -535,6 +566,7 @@
     function renderImportedHierarchy() {
       const doc = state.importedDoc;
       if (!doc) {
+        els.pullPointBar.style.display = "none";
         els.topicHeading.textContent = "2. Import a Document (.pptx, .pdf, .docx, .md)";
         els.topicObjective.textContent = "Choose a local file on the left to parse headings as Main Points and bullets as Sub-points.";
         els.subpointCards.innerHTML = `<p class="muted">No document imported yet. Use the <strong>Import Doc</strong> panel on the left to load a <code>.pptx</code>, <code>.pdf</code>, <code>.docx</code>, or <code>.md</code> file offline.</p>`;
@@ -543,6 +575,7 @@
         return;
       }
 
+      els.pullPointBar.style.display = "block";
       els.topicHeading.textContent = `${doc.title} (${doc.doc_type.toUpperCase()})`;
       els.topicObjective.textContent = `Cached ID: ${doc.doc_id} • ${doc.main_points.length} Main Point(s) • Click any card to toggle or Edit inline.`;
 
@@ -597,6 +630,7 @@
                           <div style="display:flex;justify-content:space-between;align-items:center;gap:0.5rem;flex-wrap:wrap;">
                             <span class="subpoint-text">${escapeHtml(sp.label)}</span>
                             <div style="display:flex;align-items:center;gap:0.4rem;">
+                              ${sp.pulled ? `<span class="pulled-pill">Pulled Match</span>` : ""}
                               <span class="bullet-count-pill">${bullets.length} bullet${bullets.length === 1 ? "" : "s"}</span>
                               <button type="button" class="btn btn-outline btn-sm btn-edit-sp" data-sp-id="${sp.id}">${isEditingSp ? "Close" : "Edit"}</button>
                             </div>
@@ -966,6 +1000,125 @@
       if (file) {
         handleImportFile(file);
       }
+    });
+
+    function appendPulledCandidates(candidates) {
+      if (!state.importedDoc || !candidates.length) return 0;
+      let pulledGroup = state.importedDoc.main_points.find((mp) => mp.id === "mp-pulled");
+      if (!pulledGroup) {
+        pulledGroup = {
+          id: "mp-pulled",
+          title: "Pulled from Document",
+          source_ref: "Pulled",
+          notes: "",
+          subpoints: [],
+        };
+        state.importedDoc.main_points.unshift(pulledGroup);
+      }
+
+      const existingKeys = new Set(
+        pulledGroup.subpoints.map((s) => `${(s.slide_title || s.label).toLowerCase()}::${(s.bullets || []).join("|").toLowerCase()}`)
+      );
+
+      let addedCount = 0;
+      candidates.forEach((cand) => {
+        const key = `${(cand.slide_title || cand.label).toLowerCase()}::${(cand.bullets || []).join("|").toLowerCase()}`;
+        if (!existingKeys.has(key)) {
+          existingKeys.add(key);
+          pulledGroup.subpoints.push({ ...cand, pulled: true });
+          state.importedSelectedIds.add(cand.id);
+          addedCount += 1;
+        }
+      });
+
+      renderImportedHierarchy();
+      return addedCount;
+    }
+
+    async function handlePullFromDoc() {
+      if (!state.importedDoc) {
+        showToast("Import a document first.", true);
+        return;
+      }
+      const query = els.pullQueryInput.value.trim();
+      if (!query) {
+        showToast("Enter a keyword or phrase to search inside the uploaded doc.", true);
+        return;
+      }
+
+      els.btnPullPoint.disabled = true;
+      els.btnPullPoint.classList.add("is-loading");
+      els.btnPullPoint.textContent = "Searching...";
+
+      try {
+        const res = await fetch("/api/import-doc/find-point", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ doc_id: state.importedDoc.doc_id, query }),
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.detail || `Search failed (${res.status})`);
+
+        if (!data.candidates || data.candidates.length === 0) {
+          els.manualPastePanel.style.display = "flex";
+          showToast(`No readable text matched "${query}". Opened Manual Paste Fallback below.`, true);
+          return;
+        }
+
+        const added = appendPulledCandidates(data.candidates);
+        showToast(
+          added > 0
+            ? `Pulled ${added} matching point(s) as checked cards.`
+            : "All matching points are already in your Pulled list."
+        );
+      } catch (err) {
+        showToast(`Pull failed: ${err.message}`, true);
+      } finally {
+        els.btnPullPoint.classList.remove("is-loading");
+        els.btnPullPoint.disabled = false;
+        els.btnPullPoint.textContent = "Pull from Doc";
+      }
+    }
+
+    els.btnPullPoint.addEventListener("click", handlePullFromDoc);
+    els.pullQueryInput.addEventListener("keydown", (e) => {
+      if (e.key === "Enter") {
+        e.preventDefault();
+        handlePullFromDoc();
+      }
+    });
+
+    els.btnToggleManualPaste.addEventListener("click", () => {
+      const open = els.manualPastePanel.style.display !== "none";
+      els.manualPastePanel.style.display = open ? "none" : "flex";
+    });
+
+    els.btnAddManualPaste.addEventListener("click", () => {
+      if (!state.importedDoc) return;
+      const title = els.manualPasteTitle.value.trim();
+      const rawText = els.manualPasteText.value.trim();
+      if (!rawText && !title) {
+        showToast("Enter a title or paste text to add.", true);
+        return;
+      }
+      const bullets = rawText
+        .split(/\r?\n/)
+        .map((l) => l.replace(/^[\-\*•▪]+\s*/, "").trim())
+        .filter(Boolean)
+        .slice(0, 5);
+      const effectiveTitle = title || (bullets[0] ? bullets[0].slice(0, 60) : "Pasted Section");
+      const cand = {
+        id: `manual-${Date.now()}`,
+        label: effectiveTitle.length > 58 ? `${effectiveTitle.slice(0, 55)}...` : effectiveTitle,
+        slide_title: effectiveTitle,
+        bullets: bullets.length ? bullets : [effectiveTitle],
+        formula_or_note: "Manually pasted from scanned/unreadable document section",
+        pulled: true,
+      };
+      appendPulledCandidates([cand]);
+      els.manualPasteTitle.value = "";
+      els.manualPasteText.value = "";
+      showToast(`Added "${cand.label}" as a checked card.`);
     });
 
     els.btnInspectCache.addEventListener("click", async () => {

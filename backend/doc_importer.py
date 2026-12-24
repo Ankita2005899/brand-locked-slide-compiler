@@ -613,3 +613,151 @@ def get_cached_media_path(doc_id: str, media_name: str) -> Path | None:
     safe_name = Path(media_name).name
     candidate = CACHE_ROOT / doc_id / "media" / safe_name
     return candidate if candidate.exists() and candidate.is_file() else None
+
+
+def find_points_in_cached_doc(doc_id: str, query: str) -> dict[str, Any] | None:
+    """Search cached sections, headings, notes, and source text for missing points matching query."""
+    record = load_cached_document(doc_id)
+    if record is None:
+        return None
+
+    q_clean = _clean_line(query).lower()
+    if not q_clean:
+        return {"doc_id": doc_id, "query": query, "matches_count": 0, "candidates": []}
+
+    tokens = [t for t in re.findall(r"[a-z0-9_]+", q_clean) if len(t) >= 2]
+    if not tokens:
+        tokens = [q_clean]
+
+    def score_text(text: str) -> int:
+        low = (text or "").lower()
+        if not low:
+            return 0
+        score = 0
+        if q_clean in low:
+            score += 10
+        hits = sum(1 for tok in tokens if tok in low)
+        if hits == len(tokens):
+            score += 5
+        elif hits > 0:
+            score += hits
+        return score
+
+    raw_candidates: list[tuple[int, dict[str, Any]]] = []
+    seen_fingerprints: set[str] = set()
+
+    def add_candidate(
+        score: int,
+        title_text: str,
+        bullets: list[str],
+        source_ref: str,
+        note_text: str = "",
+    ) -> None:
+        clean_title = _clean_line(title_text)
+        clean_bullets = [_clean_line(b) for b in bullets if _clean_line(b)][:5]
+        if not clean_title and not clean_bullets:
+            return
+        if not clean_bullets:
+            clean_bullets = [clean_title]
+        fingerprint = f"{clean_title.lower()}::{'|'.join(b.lower() for b in clean_bullets)}"
+        if fingerprint in seen_fingerprints:
+            return
+        seen_fingerprints.add(fingerprint)
+        cand_id = f"pulled-{uuid.uuid4().hex[:8]}"
+        raw_candidates.append(
+            (
+                score,
+                {
+                    "id": cand_id,
+                    "label": _short_label(clean_title or clean_bullets[0], 58),
+                    "slide_title": clean_title or _short_label(clean_bullets[0], 72),
+                    "bullets": clean_bullets,
+                    "formula_or_note": _clean_line(note_text) or f"Pulled from {source_ref}",
+                    "source_ref": source_ref,
+                    "pulled": True,
+                    "default_selected": True,
+                },
+            )
+        )
+
+    # 1. Search raw_sections (every slide/page/heading + individual lines/paragraphs + notes)
+    for sec in record.get("raw_sections", []):
+        sec_idx = sec.get("index", 1)
+        heading = _clean_line(sec.get("heading", ""))
+        sec_text = sec.get("text", "") or ""
+        notes = _clean_line(sec.get("notes", ""))
+        source_ref = f"{record.get('doc_type', 'doc').upper()} Section {sec_idx}"
+
+        lines = [_clean_line(ln) for ln in sec_text.splitlines() if _clean_line(ln)]
+
+        # Heading match -> return heading + top lines of that section
+        h_score = score_text(heading)
+        if h_score > 0:
+            bullets = lines[:5] if lines else ([notes] if notes else [heading])
+            add_candidate(
+                h_score + 2,
+                heading,
+                bullets,
+                source_ref,
+                notes or f"Matched heading in {source_ref}",
+            )
+
+        # Line / paragraph match -> return line + neighboring context line(s)
+        for idx, ln in enumerate(lines):
+            l_score = score_text(ln)
+            if l_score > 0:
+                context_bullets = _split_into_concise_bullets(ln)
+                if len(context_bullets) == 1 and idx + 1 < len(lines) and len(lines[idx + 1]) <= 140:
+                    context_bullets.append(lines[idx + 1])
+                add_candidate(
+                    l_score,
+                    ln,
+                    context_bullets,
+                    source_ref,
+                    f"{source_ref}: {heading}" if heading else source_ref,
+                )
+
+        # Speaker notes match
+        n_score = score_text(notes)
+        if n_score > 0:
+            add_candidate(
+                n_score,
+                f"{heading or source_ref} — Note",
+                _split_into_concise_bullets(notes),
+                source_ref,
+                notes,
+            )
+
+    # 2. Search parsed main_points & subpoints as well
+    for mp in record.get("main_points", []):
+        mp_title = mp.get("title", "")
+        src_ref = mp.get("source_ref", "Document")
+        for sp in mp.get("subpoints", []):
+            combined = " ".join(
+                [
+                    mp_title,
+                    sp.get("label", ""),
+                    sp.get("slide_title", ""),
+                    " ".join(sp.get("bullets", [])),
+                    sp.get("formula_or_note", ""),
+                ]
+            )
+            s_score = score_text(combined)
+            if s_score > 0:
+                add_candidate(
+                    s_score,
+                    sp.get("slide_title") or sp.get("label") or mp_title,
+                    sp.get("bullets") or [sp.get("label", "")],
+                    src_ref,
+                    sp.get("formula_or_note") or f"Matched in {src_ref}: {mp_title}",
+                )
+
+    raw_candidates.sort(key=lambda pair: pair[0], reverse=True)
+    top_candidates = [cand for _, cand in raw_candidates[:8]]
+
+    return {
+        "doc_id": doc_id,
+        "query": query,
+        "matches_count": len(top_candidates),
+        "candidates": top_candidates,
+    }

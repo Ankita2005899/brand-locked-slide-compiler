@@ -21,6 +21,7 @@ from pydantic import BaseModel, Field
 
 from assets.generate_logo import generate_college_logo
 from backend.doc_importer import (
+    find_points_in_cached_doc,
     get_cached_media_path,
     import_document_to_cache,
     load_cached_document,
@@ -180,6 +181,11 @@ class ImportedMainPointIn(BaseModel):
     id: str
     title: str = Field(..., min_length=1, max_length=220)
     subpoints: list[ImportedSubpointIn] = Field(default_factory=list)
+
+
+class FindPointRequest(BaseModel):
+    doc_id: str = Field(..., min_length=1)
+    query: str = Field(..., min_length=1, max_length=200)
 
 
 class GenerateDeckRequest(BaseModel):
@@ -400,6 +406,18 @@ async def import_document(request: Request) -> dict[str, Any]:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     except Exception as exc:
         raise HTTPException(status_code=422, detail=f"Failed to parse document: {exc}") from exc
+
+
+@app.post("/api/import-doc/find-point")
+def find_point_in_doc(payload: FindPointRequest) -> dict[str, Any]:
+    """Search cached slides, headings, notes, and paragraphs inside an imported doc_id."""
+    result = find_points_in_cached_doc(payload.doc_id, payload.query)
+    if result is None:
+        raise HTTPException(
+            status_code=404,
+            detail=f"Imported document '{payload.doc_id}' not found in local cache.",
+        )
+    return result
 
 
 @app.get("/api/import-doc/{doc_id}")
