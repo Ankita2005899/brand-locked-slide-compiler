@@ -83,7 +83,7 @@
                 <div>
                   <div class="preview-inst" id="preview-inst">INSTITUTION</div>
                   <div class="preview-title" id="preview-title">Lecture Title</div>
-                  <div class="muted" style="color:rgba(255,255,255,0.78);font-size:0.72rem;" id="preview-course">COURSE</div>
+                  <div class="preview-course" id="preview-course">COURSE</div>
                 </div>
                 <img id="preview-logo" class="preview-logo" src="/assets/college_logo.png" alt="Logo Preview" />
               </div>
@@ -629,6 +629,7 @@
       }
 
       els.btnCompile.disabled = true;
+      els.btnCompile.classList.add("is-loading");
       els.btnCompile.textContent = "Compiling Brand-Locked Deck...";
       els.compileStatus.className = "status-banner";
 
@@ -709,6 +710,7 @@
       } catch (err) {
         showStatus(`Compilation failed: ${err.message}`, true);
       } finally {
+        els.btnCompile.classList.remove("is-loading");
         els.btnCompile.disabled = state.selectedIds.size === 0;
         els.btnCompile.textContent = "Compile & Download .pptx";
       }
