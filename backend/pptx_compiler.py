@@ -329,10 +329,10 @@ _TRANSPARENT_LOGO_CACHE: dict[tuple[str, int], tuple[bytes, int, int]] = {}
 
 
 def _prepare_transparent_logo(logo_path: Path) -> tuple[BytesIO, int, int] | None:
-    """Remove white/light solid background across logo (including enclosed pockets) with smooth edge feathering."""
+    """Strip outer light/white background via edge floodfill with 1px feathering, keeping inner badge whites crisp."""
     try:
         mtime_ns = logo_path.stat().st_mtime_ns
-        key = (str(logo_path.resolve()), mtime_ns, "v2")
+        key = (str(logo_path.resolve()), mtime_ns, "v3")
         cached = _TRANSPARENT_LOGO_CACHE.get(key)
         if cached is not None:
             raw, w, h = cached
@@ -353,19 +353,48 @@ def _prepare_transparent_logo(logo_path: Path) -> tuple[BytesIO, int, int] | Non
             )
 
             if has_light_bg:
+                visited = bytearray(w * h)
+                q: deque[tuple[int, int]] = deque()
+                for x in range(w):
+                    q.append((x, 0))
+                    q.append((x, h - 1))
                 for y in range(h):
-                    for x in range(w):
-                        r, g, b, a = px[x, y]
-                        if a == 0:
+                    q.append((0, y))
+                    q.append((w - 1, y))
+
+                while q:
+                    x, y = q.popleft()
+                    idx = y * w + x
+                    if visited[idx]:
+                        continue
+                    r, g, b, a = px[x, y]
+                    sat = max(r, g, b) - min(r, g, b)
+                    if not (a == 0 or (r >= 236 and g >= 236 and b >= 236 and sat <= 20)):
+                        continue
+                    visited[idx] = 1
+                    px[x, y] = (r, g, b, 0)
+                    if x > 0 and not visited[idx - 1]:
+                        q.append((x - 1, y))
+                    if x + 1 < w and not visited[idx + 1]:
+                        q.append((x + 1, y))
+                    if y > 0 and not visited[idx - w]:
+                        q.append((x, y - 1))
+                    if y + 1 < h and not visited[idx + w]:
+                        q.append((x, y + 1))
+
+                # Subtle 1px anti-aliased feather on boundary pixels touching the transparent exterior
+                for y in range(1, h - 1):
+                    for x in range(1, w - 1):
+                        idx = y * w + x
+                        if visited[idx]:
                             continue
+                        r, g, b, a = px[x, y]
                         sat = max(r, g, b) - min(r, g, b)
-                        lum = (r + g + b) // 3
-                        if sat <= 26 and lum >= 228:
-                            px[x, y] = (r, g, b, 0)
-                        elif sat <= 30 and lum >= 190:
-                            # Smooth anti-aliased feather transition for crisp edges on any slide tint
-                            alpha_scale = max(0.0, min(1.0, (228 - lum) / 38.0))
-                            px[x, y] = (r, g, b, int(a * alpha_scale))
+                        lum = (r + g + b) / 3.0
+                        if sat <= 24 and lum >= 210:
+                            if visited[idx - 1] or visited[idx + 1] or visited[idx - w] or visited[idx + w]:
+                                alpha_scale = max(0.0, min(1.0, (248.0 - lum) / 38.0))
+                                px[x, y] = (r, g, b, int(a * alpha_scale))
 
             bbox = im.getbbox()
             if bbox:
@@ -441,10 +470,10 @@ def _add_content_chrome(
     logo_rect = _place_logo_seamless(
         slide,
         logo_path,
-        SLIDE_WIDTH_IN - MARGIN_X - 2.10,
-        0.14,
-        2.10,
-        1.14,
+        SLIDE_WIDTH_IN - MARGIN_X - 3.20,
+        0.16,
+        3.20,
+        0.88,
         align_right=True,
     )
     inst_right = (logo_rect[0] - 0.25) if logo_rect else (SLIDE_WIDTH_IN - MARGIN_X)
@@ -1292,70 +1321,88 @@ def compile_lecture_pptx(
         color=t_primary,
     )
 
-    chip_y = meta_top + meta_h - 0.56
-    chips = [
-        f"{max(1, len(unique_topics))} Topic(s)",
-        f"{max(1, len(subtopic_titles))} Subtopic(s)",
-        preset_badges[preset],
-    ]
-    cx = left_x + 0.28
-    for ch_txt in chips:
-        cw = min(2.35, max(1.45, len(ch_txt) * 0.12 + 0.42))
-        _add_rect(title_slide, cx, chip_y, cw, 0.38, pill_bg, line_color=t_primary, line_pt=0.8, rounded=True)
-        _add_textbox(
-            title_slide,
-            cx + 0.06,
-            chip_y + 0.01,
-            cw - 0.12,
-            0.36,
-            ch_txt,
-            font_size=11,
-            bold=True,
-            color=cover_title_fg,
-            align=PP_ALIGN.CENTER,
-            valign=MSO_ANCHOR.MIDDLE,
-        )
-        cx += cw + 0.16
-
-    # RIGHT ZONE 1: Large Borderless Institutional Crest + Identity (no white box or drop shadow)
-    crest_box_h = 1.52
-    crest_rect = _place_logo_seamless(
-        title_slide,
-        logo_path,
-        right_x,
-        0.24,
-        1.65,
-        crest_box_h,
-        align_left=True,
+    # Clean inline session metadata lines inside Left Metadata Card (no button-like boxes)
+    _add_rect(title_slide, left_x + 0.28, meta_top + 1.98, left_w - 0.56, 0.015, RULE_SUBTLE)
+    session_summary = (
+        f"Mode: {preset_badges[preset].title()}   •   "
+        f"{max(1, len(unique_topics))} Topic(s)   •   "
+        f"{max(1, len(subtopic_titles))} Subtopic(s)"
     )
-    inst_rx = (crest_rect[0] + crest_rect[2] + 0.20) if crest_rect else right_x
-    inst_rw = (right_x + right_w) - inst_rx
     _add_textbox(
         title_slide,
-        inst_rx,
+        left_x + 0.28,
+        meta_top + 2.10,
+        left_w - 0.48,
         0.34,
-        inst_rw,
-        0.64,
-        inst_name.upper(),
-        font_size=14,
+        session_summary,
+        font_size=13,
         bold=True,
-        color=cover_title_fg,
-        font_name=FONT_HEADING,
-        valign=MSO_ANCHOR.MIDDLE,
-    )
-    _add_textbox(
-        title_slide,
-        inst_rx,
-        1.02,
-        inst_rw,
-        0.52,
-        department,
-        font_size=12,
         color=cover_sub_fg,
     )
+    _add_textbox(
+        title_slide,
+        left_x + 0.28,
+        meta_top + 2.46,
+        left_w - 0.48,
+        0.32,
+        f"Focus Unit: {chapter_name}",
+        font_size=12,
+        italic=True,
+        color=cover_meta_accent,
+    )
 
-    # RIGHT ZONE 2: Deck Overview / Topics & Subtopics Summary Card (zero "..." truncation, bigger text)
-    ov_top = 1.92
+    # RIGHT ZONE 1: Borderless Institutional Logo (wide banners span full right slot; compact seals pair with title)
+    crest_box_h = 1.54
+    logo_prepared = _prepare_transparent_logo(logo_path) if (logo_path and logo_path.exists()) else None
+    is_wide_logo = bool(logo_prepared and logo_prepared[1] > logo_prepared[2] * 1.45)
+
+    if is_wide_logo:
+        _place_logo_seamless(
+            title_slide,
+            logo_path,
+            right_x,
+            0.22,
+            right_w,
+            crest_box_h,
+        )
+    else:
+        crest_rect = _place_logo_seamless(
+            title_slide,
+            logo_path,
+            right_x,
+            0.24,
+            1.65,
+            crest_box_h,
+            align_left=True,
+        )
+        inst_rx = (crest_rect[0] + crest_rect[2] + 0.20) if crest_rect else right_x
+        inst_rw = (right_x + right_w) - inst_rx
+        _add_textbox(
+            title_slide,
+            inst_rx,
+            0.34,
+            inst_rw,
+            0.64,
+            inst_name.upper(),
+            font_size=14,
+            bold=True,
+            color=cover_title_fg,
+            font_name=FONT_HEADING,
+            valign=MSO_ANCHOR.MIDDLE,
+        )
+        _add_textbox(
+            title_slide,
+            inst_rx,
+            1.02,
+            inst_rw,
+            0.52,
+            department,
+            font_size=12,
+            color=cover_sub_fg,
+        )
+
+    # RIGHT ZONE 2: Deck Overview / Important Subpoints & Topics Card (richly populated, zero "..." truncation)
+    ov_top = 1.90
     ov_h = bottom_limit - ov_top
     _add_rect(
         title_slide,
@@ -1375,7 +1422,7 @@ def compile_lecture_pptx(
         ov_top + 0.16,
         right_w - 0.38,
         0.34,
-        "●  TOPICS & SUBTOPICS TODAY",
+        "●  TOPICS & IMPORTANT SUBPOINTS TODAY",
         font_size=14,
         bold=True,
         color=cover_meta_accent,
@@ -1383,8 +1430,48 @@ def compile_lecture_pptx(
     )
     _add_rect(title_slide, right_x + 0.24, ov_top + 0.56, right_w - 0.42, 0.015, RULE_SUBTLE)
 
-    overview_items = subtopic_titles if subtopic_titles else (unique_topics or [hero_title])
-    max_items_fit = 6 if ov_h >= 4.6 else 5
+    overview_items: list[str] = []
+    seen_overview: set[str] = set()
+
+    def _push_overview_item(raw_txt: str, skip_truncated: bool = False) -> None:
+        raw_s = (raw_txt or "").strip()
+        if skip_truncated and raw_s.endswith(("...", "…")):
+            return
+        cleaned = re.sub(r"^\s*[•\-–—*]+\s*", "", raw_s)
+        cleaned = re.sub(r"(\.\.\.|…)+\s*$", "", cleaned)
+        cleaned = re.sub(r"\s+", " ", cleaned).strip()
+        if not cleaned or len(cleaned) < 4:
+            return
+        k = cleaned.lower()
+        if k not in seen_overview:
+            seen_overview.add(k)
+            overview_items.append(cleaned)
+
+    for st_title in subtopic_titles:
+        _push_overview_item(st_title)
+
+    # Enrich the overview card with important bullet highlights so 1-2 topic selections never leave empty space
+    if len(overview_items) < 6:
+        per_sp_limit = 5 if len(all_subpoints) <= 2 else 2
+        for entry in all_subpoints:
+            sp_obj = entry["sp"]
+            for b_txt in (sp_obj.get("bullets") or [])[:per_sp_limit]:
+                _push_overview_item(str(b_txt), skip_truncated=True)
+                if len(overview_items) >= 6:
+                    break
+            if len(overview_items) >= 6:
+                break
+
+    if len(overview_items) < 4 and cleaned_custom_bullets:
+        for cb in cleaned_custom_bullets:
+            _push_overview_item(cb, skip_truncated=True)
+            if len(overview_items) >= 6:
+                break
+
+    if not overview_items:
+        _push_overview_item(hero_title)
+
+    max_items_fit = 6 if ov_h >= 4.4 else 5
     shown_items = overview_items[:max_items_fit]
     list_pt = 15 if len(shown_items) <= 3 else (13.5 if len(shown_items) <= 5 else 12)
     ov_box = title_slide.shapes.add_textbox(
