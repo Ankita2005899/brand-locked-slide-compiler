@@ -1,0 +1,666 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Admin — Brand &amp; Syllabus Manager</title>
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand-lockup">
+        <div class="brand-logo-wrap">
+          <img id="nav-logo" src="/assets/college_logo.png" alt="College Logo" />
+        </div>
+        <div>
+          <h1 class="brand-title" id="nav-inst-name">Admin — Brand &amp; Syllabus Bank</h1>
+          <p class="brand-subtitle">Manage Locked College Branding, Courses, Units &amp; Topics</p>
+        </div>
+      </div>
+
+      <nav class="nav-actions">
+        <span class="offline-pill">
+          <span class="offline-dot"></span>
+          Offline Ready
+        </span>
+        <a href="/" class="nav-link">Teacher Compiler</a>
+        <a href="/admin.html" class="nav-link active">Admin &amp; Syllabus</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="container">
+    <div class="admin-grid">
+      <!-- Left Column: Institutional Logo & Brand Lock Settings -->
+      <section>
+        <div class="card">
+          <div class="card-header">
+            <h2>College Logo</h2>
+            <span class="muted">PNG / JPG / WEBP</span>
+          </div>
+          <div class="card-body">
+            <div class="logo-dropzone">
+              <img id="admin-logo-preview" class="logo-preview-large" src="/assets/college_logo.png" alt="Current Logo" />
+              <div class="muted" style="margin-bottom:0.75rem;">
+                Automatically normalized to transparent PNG and locked onto every slide.
+              </div>
+              <input type="file" id="logo-file-input" accept="image/png,image/jpeg,image/webp" style="margin-bottom:0.75rem;" />
+              <div style="display:flex;gap:0.5rem;justify-content:center;flex-wrap:wrap;">
+                <button type="button" class="btn btn-primary btn-sm" id="btn-upload-logo">Upload New Logo</button>
+                <button type="button" class="btn btn-outline btn-sm" id="btn-reset-logo">Restore Placeholder Crest</button>
+              </div>
+            </div>
+            <div class="status-banner" id="logo-status"></div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-header">
+            <h2>Institutional Brand Lock</h2>
+          </div>
+          <div class="card-body">
+            <form id="institution-form">
+              <div class="field">
+                <label for="inst-name">Institution Name</label>
+                <input type="text" id="inst-name" required />
+              </div>
+              <div class="field">
+                <label for="inst-dept">Department</label>
+                <input type="text" id="inst-dept" />
+              </div>
+              <div class="field">
+                <label for="inst-footer">Slide Footer Text</label>
+                <input type="text" id="inst-footer" />
+              </div>
+              <div class="form-row">
+                <div class="field">
+                  <label for="inst-primary">Primary Color</label>
+                  <input type="color" id="inst-primary" />
+                </div>
+                <div class="field">
+                  <label for="inst-accent">Accent Color</label>
+                  <input type="color" id="inst-accent" />
+                </div>
+              </div>
+              <div class="form-row">
+                <div class="field">
+                  <label for="inst-surface">Surface Color</label>
+                  <input type="color" id="inst-surface" />
+                </div>
+                <div class="field">
+                  <label for="inst-text">Body Text Color</label>
+                  <input type="color" id="inst-text" />
+                </div>
+              </div>
+              <button type="submit" class="btn btn-primary btn-block">Save Brand Lock Settings</button>
+              <div class="status-banner" id="inst-status"></div>
+            </form>
+          </div>
+        </div>
+      </section>
+
+      <!-- Right Column: Courses, Units, and Topics CRUD -->
+      <section>
+        <div class="card">
+          <div class="card-header">
+            <h2>Course &amp; Unit Selection</h2>
+            <button type="button" class="btn btn-accent btn-sm" id="btn-toggle-new-course">+ Add Course</button>
+          </div>
+          <div class="card-body">
+            <!-- Add Course Drawer -->
+            <form id="new-course-form" style="display:none;background:#F8FAFC;border:1px solid var(--border);padding:0.9rem;border-radius:8px;margin-bottom:1rem;">
+              <div class="form-row">
+                <div class="field" style="margin-bottom:0;">
+                  <label for="new-course-code">Course Code</label>
+                  <input type="text" id="new-course-code" placeholder="e.g., CS505" required />
+                </div>
+                <div class="field" style="margin-bottom:0;">
+                  <label for="new-course-semester">Semester</label>
+                  <input type="text" id="new-course-semester" placeholder="e.g., Semester V" />
+                </div>
+              </div>
+              <div class="field">
+                <label for="new-course-title">Course Title</label>
+                <input type="text" id="new-course-title" placeholder="e.g., Distributed Systems" required />
+              </div>
+              <div style="display:flex;gap:0.5rem;">
+                <button type="submit" class="btn btn-primary btn-sm">Create Course</button>
+                <button type="button" class="btn btn-outline btn-sm" id="btn-cancel-course">Cancel</button>
+              </div>
+            </form>
+
+            <div class="form-row">
+              <div class="field" style="margin-bottom:0;">
+                <label for="admin-course-select">Active Course</label>
+                <select id="admin-course-select"></select>
+              </div>
+              <div class="field" style="margin-bottom:0;">
+                <label for="admin-unit-select">Active Unit</label>
+                <select id="admin-unit-select"></select>
+              </div>
+            </div>
+
+            <div style="display:flex;gap:0.5rem;margin-top:0.85rem;flex-wrap:wrap;">
+              <button type="button" class="btn btn-outline btn-sm" id="btn-toggle-new-unit">+ Add Unit</button>
+              <button type="button" class="btn btn-danger btn-sm" id="btn-delete-unit">Delete Selected Unit</button>
+              <button type="button" class="btn btn-danger btn-sm" id="btn-delete-course">Delete Selected Course</button>
+            </div>
+
+            <!-- Add Unit Drawer -->
+            <form id="new-unit-form" style="display:none;background:#F8FAFC;border:1px solid var(--border);padding:0.9rem;border-radius:8px;margin-top:0.9rem;">
+              <div class="form-row">
+                <div class="field" style="margin-bottom:0;">
+                  <label for="new-unit-number">Unit Number</label>
+                  <input type="number" id="new-unit-number" min="1" max="50" value="1" required />
+                </div>
+                <div class="field" style="margin-bottom:0;">
+                  <label for="new-unit-title">Unit Title</label>
+                  <input type="text" id="new-unit-title" placeholder="e.g., Consensus & Replication" required />
+                </div>
+              </div>
+              <div style="display:flex;gap:0.5rem;">
+                <button type="submit" class="btn btn-primary btn-sm">Create Unit</button>
+                <button type="button" class="btn btn-outline btn-sm" id="btn-cancel-unit">Cancel</button>
+              </div>
+            </form>
+            <div class="status-banner" id="course-status"></div>
+          </div>
+        </div>
+
+        <!-- Topic Editor Card -->
+        <div class="card">
+          <div class="card-header">
+            <h2 id="topic-editor-heading">Add Syllabus Topic</h2>
+            <button type="button" class="btn btn-outline btn-sm" id="btn-reset-topic-form" style="display:none;">New Topic Mode</button>
+          </div>
+          <div class="card-body">
+            <form id="topic-form">
+              <input type="hidden" id="editing-topic-id" value="" />
+              <div class="field">
+                <label for="topic-title">Topic Title</label>
+                <input type="text" id="topic-title" placeholder="e.g., Raft Consensus Protocol" required />
+              </div>
+              <div class="field">
+                <label for="topic-objective">Learning Objective</label>
+                <input type="text" id="topic-objective" placeholder="What students will be able to explain or apply..." />
+              </div>
+
+              <div class="field">
+                <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:0.4rem;">
+                  <label style="margin:0;">Checkbox Sub-points</label>
+                  <button type="button" class="btn btn-outline btn-sm" id="btn-add-subpoint">+ Add Sub-point</button>
+                </div>
+                <div id="subpoint-editor-list"></div>
+              </div>
+
+              <button type="submit" class="btn btn-primary" id="btn-save-topic">Save Topic to Unit</button>
+              <div class="status-banner" id="topic-status"></div>
+            </form>
+          </div>
+        </div>
+
+        <!-- Existing Topics List -->
+        <div class="card">
+          <div class="card-header">
+            <h2>Topics in Selected Unit</h2>
+            <span class="muted" id="unit-topic-count">0 topics</span>
+          </div>
+          <div class="card-body" id="admin-topics-list">
+            <p class="muted">Select a unit to view or edit its topics.</p>
+          </div>
+        </div>
+      </section>
+    </div>
+  </main>
+
+  <script>
+    const adminState = {
+      bank: null,
+      courseId: null,
+      unitId: null,
+    };
+
+    const el = {
+      navLogo: document.getElementById("nav-logo"),
+      navInstName: document.getElementById("nav-inst-name"),
+      adminLogoPreview: document.getElementById("admin-logo-preview"),
+      logoFileInput: document.getElementById("logo-file-input"),
+      btnUploadLogo: document.getElementById("btn-upload-logo"),
+      btnResetLogo: document.getElementById("btn-reset-logo"),
+      logoStatus: document.getElementById("logo-status"),
+      instForm: document.getElementById("institution-form"),
+      instName: document.getElementById("inst-name"),
+      instDept: document.getElementById("inst-dept"),
+      instFooter: document.getElementById("inst-footer"),
+      instPrimary: document.getElementById("inst-primary"),
+      instAccent: document.getElementById("inst-accent"),
+      instSurface: document.getElementById("inst-surface"),
+      instText: document.getElementById("inst-text"),
+      instStatus: document.getElementById("inst-status"),
+      courseSelect: document.getElementById("admin-course-select"),
+      unitSelect: document.getElementById("admin-unit-select"),
+      newCourseForm: document.getElementById("new-course-form"),
+      btnToggleNewCourse: document.getElementById("btn-toggle-new-course"),
+      btnCancelCourse: document.getElementById("btn-cancel-course"),
+      newCourseCode: document.getElementById("new-course-code"),
+      newCourseTitle: document.getElementById("new-course-title"),
+      newCourseSemester: document.getElementById("new-course-semester"),
+      newUnitForm: document.getElementById("new-unit-form"),
+      btnToggleNewUnit: document.getElementById("btn-toggle-new-unit"),
+      btnCancelUnit: document.getElementById("btn-cancel-unit"),
+      newUnitNumber: document.getElementById("new-unit-number"),
+      newUnitTitle: document.getElementById("new-unit-title"),
+      btnDeleteUnit: document.getElementById("btn-delete-unit"),
+      btnDeleteCourse: document.getElementById("btn-delete-course"),
+      courseStatus: document.getElementById("course-status"),
+      topicForm: document.getElementById("topic-form"),
+      topicEditorHeading: document.getElementById("topic-editor-heading"),
+      btnResetTopicForm: document.getElementById("btn-reset-topic-form"),
+      editingTopicId: document.getElementById("editing-topic-id"),
+      topicTitle: document.getElementById("topic-title"),
+      topicObjective: document.getElementById("topic-objective"),
+      subpointEditorList: document.getElementById("subpoint-editor-list"),
+      btnAddSubpoint: document.getElementById("btn-add-subpoint"),
+      btnSaveTopic: document.getElementById("btn-save-topic"),
+      topicStatus: document.getElementById("topic-status"),
+      adminTopicsList: document.getElementById("admin-topics-list"),
+      unitTopicCount: document.getElementById("unit-topic-count"),
+    };
+
+    function showBanner(banner, msg, isErr = false) {
+      banner.textContent = msg;
+      banner.className = `status-banner show ${isErr ? "err" : "ok"}`;
+    }
+
+    function escapeHtml(str) {
+      return String(str || "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;");
+    }
+
+    function refreshLogos() {
+      const url = `/assets/college_logo.png?t=${Date.now()}`;
+      el.navLogo.src = url;
+      el.adminLogoPreview.src = url;
+    }
+
+    function applyInstForm(inst) {
+      if (!inst) return;
+      const root = document.documentElement;
+      if (inst.primary_color) root.style.setProperty("--brand-primary", inst.primary_color);
+      if (inst.accent_color) root.style.setProperty("--brand-accent", inst.accent_color);
+      if (inst.surface_color) root.style.setProperty("--brand-surface", inst.surface_color);
+      if (inst.text_color) root.style.setProperty("--brand-text", inst.text_color);
+
+      el.navInstName.textContent = `${inst.name || "Institution"} — Admin`;
+      el.instName.value = inst.name || "";
+      el.instDept.value = inst.department || "";
+      el.instFooter.value = inst.footer_text || "";
+      el.instPrimary.value = inst.primary_color || "#1B365D";
+      el.instAccent.value = inst.accent_color || "#C59B27";
+      el.instSurface.value = inst.surface_color || "#F4F6FA";
+      el.instText.value = inst.text_color || "#1E293B";
+    }
+
+    function getCourse() {
+      return (adminState.bank?.courses || []).find((c) => c.id === adminState.courseId) || null;
+    }
+
+    function getUnit() {
+      const course = getCourse();
+      if (!course) return null;
+      return (course.units || []).find((u) => u.id === adminState.unitId) || null;
+    }
+
+    function populateSelectors() {
+      const courses = adminState.bank?.courses || [];
+      el.courseSelect.innerHTML = "";
+      courses.forEach((c) => {
+        const opt = document.createElement("option");
+        opt.value = c.id;
+        opt.textContent = `${c.code} — ${c.title}`;
+        el.courseSelect.appendChild(opt);
+      });
+
+      if (!courses.some((c) => c.id === adminState.courseId)) {
+        adminState.courseId = courses[0]?.id || null;
+      }
+      if (adminState.courseId) el.courseSelect.value = adminState.courseId;
+
+      const course = getCourse();
+      const units = course?.units || [];
+      el.unitSelect.innerHTML = "";
+      units.forEach((u) => {
+        const opt = document.createElement("option");
+        opt.value = u.id;
+        opt.textContent = `Unit ${u.unit_number}: ${u.title}`;
+        el.unitSelect.appendChild(opt);
+      });
+
+      if (!units.some((u) => u.id === adminState.unitId)) {
+        adminState.unitId = units[0]?.id || null;
+      }
+      if (adminState.unitId) el.unitSelect.value = adminState.unitId;
+      el.newUnitNumber.value = String((units[units.length - 1]?.unit_number || 0) + 1);
+
+      renderTopicsList();
+    }
+
+    function addSubpointRow(sp = { id: "", text: "", detail: "" }) {
+      const row = document.createElement("div");
+      row.className = "subpoint-editor-row";
+      row.dataset.spId = sp.id || "";
+      row.innerHTML = `
+        <input type="text" class="sp-text" placeholder="Sub-point headline (required)" value="${escapeHtml(sp.text)}" required />
+        <input type="text" class="sp-detail" placeholder="Supporting explanation (optional)" value="${escapeHtml(sp.detail)}" />
+        <button type="button" class="btn btn-danger btn-sm btn-remove-sp">Remove</button>
+      `;
+      row.querySelector(".btn-remove-sp").addEventListener("click", () => {
+        if (el.subpointEditorList.children.length > 1) {
+          row.remove();
+        }
+      });
+      el.subpointEditorList.appendChild(row);
+    }
+
+    function resetTopicForm() {
+      el.editingTopicId.value = "";
+      el.topicEditorHeading.textContent = "Add Syllabus Topic";
+      el.btnSaveTopic.textContent = "Save Topic to Unit";
+      el.btnResetTopicForm.style.display = "none";
+      el.topicTitle.value = "";
+      el.topicObjective.value = "";
+      el.subpointEditorList.innerHTML = "";
+      addSubpointRow();
+      addSubpointRow();
+    }
+
+    function loadTopicIntoForm(topic) {
+      el.editingTopicId.value = topic.id;
+      el.topicEditorHeading.textContent = `Editing: ${topic.title}`;
+      el.btnSaveTopic.textContent = "Update Topic";
+      el.btnResetTopicForm.style.display = "inline-flex";
+      el.topicTitle.value = topic.title || "";
+      el.topicObjective.value = topic.learning_objective || "";
+      el.subpointEditorList.innerHTML = "";
+      if (topic.subpoints?.length) {
+        topic.subpoints.forEach((sp) => addSubpointRow(sp));
+      } else {
+        addSubpointRow();
+      }
+      el.topicForm.scrollIntoView({ behavior: "smooth", block: "nearest" });
+    }
+
+    function renderTopicsList() {
+      const unit = getUnit();
+      if (!unit) {
+        el.unitTopicCount.textContent = "0 topics";
+        el.adminTopicsList.innerHTML = `<p class="muted">Create or select a unit above to manage its topics.</p>`;
+        return;
+      }
+      const topics = unit.topics || [];
+      el.unitTopicCount.textContent = `${topics.length} topic(s)`;
+      if (!topics.length) {
+        el.adminTopicsList.innerHTML = `<p class="muted">No topics in Unit ${unit.unit_number} yet. Use the editor above to add one.</p>`;
+        return;
+      }
+
+      el.adminTopicsList.innerHTML = topics
+        .map(
+          (t) => `
+          <div class="topic-admin-item">
+            <div>
+              <strong>${escapeHtml(t.title)}</strong>
+              <div class="muted">${escapeHtml(t.learning_objective || "No learning objective set.")}</div>
+              <div class="muted" style="margin-top:0.25rem;">${(t.subpoints || []).length} sub-point(s)</div>
+            </div>
+            <div style="display:flex;gap:0.4rem;flex-shrink:0;">
+              <button type="button" class="btn btn-outline btn-sm btn-edit-topic" data-topic-id="${t.id}">Edit</button>
+              <button type="button" class="btn btn-danger btn-sm btn-del-topic" data-topic-id="${t.id}">Delete</button>
+            </div>
+          </div>
+        `
+        )
+        .join("");
+
+      el.adminTopicsList.querySelectorAll(".btn-edit-topic").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const topic = topics.find((t) => t.id === btn.dataset.topicId);
+          if (topic) loadTopicIntoForm(topic);
+        });
+      });
+
+      el.adminTopicsList.querySelectorAll(".btn-del-topic").forEach((btn) => {
+        btn.addEventListener("click", async () => {
+          const topicId = btn.dataset.topicId;
+          const res = await fetch(
+            `/api/courses/${adminState.courseId}/units/${adminState.unitId}/topics/${topicId}`,
+            { method: "DELETE" }
+          );
+          if (res.ok) {
+            await loadBank();
+            resetTopicForm();
+            showBanner(el.topicStatus, "Topic deleted.");
+          }
+        });
+      });
+    }
+
+    async function loadBank() {
+      const res = await fetch("/api/syllabus");
+      adminState.bank = await res.json();
+      applyInstForm(adminState.bank.institution);
+      populateSelectors();
+    }
+
+    // Logo Upload via FileReader + JSON base64 (zero python-multipart needed)
+    el.btnUploadLogo.addEventListener("click", () => {
+      const file = el.logoFileInput.files?.[0];
+      if (!file) {
+        showBanner(el.logoStatus, "Please choose an image file first.", true);
+        return;
+      }
+      const reader = new FileReader();
+      reader.onload = async () => {
+        try {
+          const res = await fetch("/api/logo", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ filename: file.name, data_url: reader.result }),
+          });
+          const data = await res.json();
+          if (!res.ok) throw new Error(data.detail || "Upload failed");
+          refreshLogos();
+          showBanner(el.logoStatus, `Logo updated (${data.width}x${data.height} PNG).`);
+        } catch (err) {
+          showBanner(el.logoStatus, err.message, true);
+        }
+      };
+      reader.readAsDataURL(file);
+    });
+
+    el.btnResetLogo.addEventListener("click", async () => {
+      const res = await fetch("/api/logo/reset", { method: "POST" });
+      if (res.ok) {
+        refreshLogos();
+        showBanner(el.logoStatus, "Restored generated placeholder crest logo.");
+      }
+    });
+
+    el.instForm.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const payload = {
+        name: el.instName.value.trim(),
+        department: el.instDept.value.trim(),
+        tagline: adminState.bank?.institution?.tagline || "Brand-Locked Academic Slide System",
+        primary_color: el.instPrimary.value,
+        accent_color: el.instAccent.value,
+        surface_color: el.instSurface.value,
+        text_color: el.instText.value,
+        footer_text: el.instFooter.value.trim(),
+      };
+      const res = await fetch("/api/institution", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      if (res.ok) {
+        await loadBank();
+        showBanner(el.instStatus, "Institutional brand lock settings saved.");
+      } else {
+        showBanner(el.instStatus, "Failed to update institutional settings.", true);
+      }
+    });
+
+    el.courseSelect.addEventListener("change", () => {
+      adminState.courseId = el.courseSelect.value;
+      adminState.unitId = null;
+      populateSelectors();
+      resetTopicForm();
+    });
+
+    el.unitSelect.addEventListener("change", () => {
+      adminState.unitId = el.unitSelect.value;
+      renderTopicsList();
+      resetTopicForm();
+    });
+
+    el.btnToggleNewCourse.addEventListener("click", () => {
+      el.newCourseForm.style.display = el.newCourseForm.style.display === "none" ? "block" : "none";
+    });
+    el.btnCancelCourse.addEventListener("click", () => {
+      el.newCourseForm.style.display = "none";
+    });
+
+    el.newCourseForm.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const res = await fetch("/api/courses", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          code: el.newCourseCode.value.trim(),
+          title: el.newCourseTitle.value.trim(),
+          semester: el.newCourseSemester.value.trim(),
+        }),
+      });
+      if (res.ok) {
+        const created = await res.json();
+        adminState.courseId = created.id;
+        adminState.unitId = null;
+        el.newCourseForm.reset();
+        el.newCourseForm.style.display = "none";
+        await loadBank();
+        showBanner(el.courseStatus, `Created course ${created.code}. Now add a unit.`);
+      }
+    });
+
+    el.btnToggleNewUnit.addEventListener("click", () => {
+      el.newUnitForm.style.display = el.newUnitForm.style.display === "none" ? "block" : "none";
+    });
+    el.btnCancelUnit.addEventListener("click", () => {
+      el.newUnitForm.style.display = "none";
+    });
+
+    el.newUnitForm.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      if (!adminState.courseId) return;
+      const res = await fetch(`/api/courses/${adminState.courseId}/units`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          unit_number: parseInt(el.newUnitNumber.value, 10) || 1,
+          title: el.newUnitTitle.value.trim(),
+        }),
+      });
+      if (res.ok) {
+        const created = await res.json();
+        adminState.unitId = created.id;
+        el.newUnitForm.reset();
+        el.newUnitForm.style.display = "none";
+        await loadBank();
+        showBanner(el.courseStatus, `Added Unit ${created.unit_number}: ${created.title}.`);
+      }
+    });
+
+    el.btnDeleteUnit.addEventListener("click", async () => {
+      if (!adminState.courseId || !adminState.unitId) return;
+      const res = await fetch(`/api/courses/${adminState.courseId}/units/${adminState.unitId}`, {
+        method: "DELETE",
+      });
+      if (res.ok) {
+        adminState.unitId = null;
+        await loadBank();
+        showBanner(el.courseStatus, "Unit deleted.");
+      }
+    });
+
+    el.btnDeleteCourse.addEventListener("click", async () => {
+      if (!adminState.courseId) return;
+      const res = await fetch(`/api/courses/${adminState.courseId}`, { method: "DELETE" });
+      if (res.ok) {
+        adminState.courseId = null;
+        adminState.unitId = null;
+        await loadBank();
+        showBanner(el.courseStatus, "Course deleted.");
+      }
+    });
+
+    el.btnAddSubpoint.addEventListener("click", () => addSubpointRow());
+    el.btnResetTopicForm.addEventListener("click", resetTopicForm);
+
+    el.topicForm.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      if (!adminState.courseId || !adminState.unitId) {
+        showBanner(el.topicStatus, "Select or create a Course and Unit first.", true);
+        return;
+      }
+
+      const subpoints = Array.from(el.subpointEditorList.querySelectorAll(".subpoint-editor-row"))
+        .map((row) => ({
+          id: row.dataset.spId || null,
+          text: row.querySelector(".sp-text").value.trim(),
+          detail: row.querySelector(".sp-detail").value.trim(),
+        }))
+        .filter((sp) => sp.text.length > 0);
+
+      if (!subpoints.length) {
+        showBanner(el.topicStatus, "Add at least one sub-point.", true);
+        return;
+      }
+
+      const payload = {
+        title: el.topicTitle.value.trim(),
+        learning_objective: el.topicObjective.value.trim(),
+        subpoints,
+      };
+
+      const editingId = el.editingTopicId.value;
+      const url = editingId
+        ? `/api/courses/${adminState.courseId}/units/${adminState.unitId}/topics/${editingId}`
+        : `/api/courses/${adminState.courseId}/units/${adminState.unitId}/topics`;
+      const method = editingId ? "PUT" : "POST";
+
+      const res = await fetch(url, {
+        method,
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+
+      if (res.ok) {
+        await loadBank();
+        resetTopicForm();
+        showBanner(el.topicStatus, editingId ? "Topic updated." : "Topic added to unit.");
+      } else {
+        const err = await res.json().catch(() => ({}));
+        showBanner(el.topicStatus, err.detail || "Failed to save topic.", true);
+      }
+    });
+
+    resetTopicForm();
+    loadBank();
+  </script>
+</body>
+</html>

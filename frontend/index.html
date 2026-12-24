@@ -1,0 +1,627 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Brand-Locked Lecture &amp; Slide Compiler</title>
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand-lockup">
+        <div class="brand-logo-wrap">
+          <img id="nav-logo" src="/assets/college_logo.png" alt="College Logo" />
+        </div>
+        <div>
+          <h1 class="brand-title" id="nav-inst-name">Brand-Locked Lecture &amp; Slide Compiler</h1>
+          <p class="brand-subtitle" id="nav-inst-dept">100% Offline Institutional Slide Generator</p>
+        </div>
+      </div>
+
+      <nav class="nav-actions">
+        <span class="offline-pill" title="Zero external CDNs, fonts, or cloud calls">
+          <span class="offline-dot"></span>
+          Offline Ready
+        </span>
+        <a href="/" class="nav-link active">Teacher Compiler</a>
+        <a href="/admin.html" class="nav-link">Admin &amp; Syllabus</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="container">
+    <div class="workspace-grid">
+      <!-- Left Column: Course & Checkbox Syllabus Picker -->
+      <section>
+        <div class="card">
+          <div class="card-header">
+            <h2>1. Select Course &amp; Syllabus Checkpoints</h2>
+            <span class="muted" id="course-meta-pill">Loading syllabus...</span>
+          </div>
+          <div class="card-body">
+            <div class="form-row">
+              <div class="field" style="margin-bottom:0;">
+                <label for="course-select">Course</label>
+                <select id="course-select"></select>
+              </div>
+              <div class="field" style="margin-bottom:0;">
+                <label for="filter-input">Filter Topics / Sub-points</label>
+                <input type="text" id="filter-input" placeholder="Search keyword (e.g., Dijkstra, LRU, Gradient)..." />
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-header">
+            <h2>2. Pick Lecture Topics &amp; Sub-points</h2>
+            <div class="toolbar-group">
+              <button type="button" class="btn btn-outline btn-sm" id="btn-select-all">Select All</button>
+              <button type="button" class="btn btn-outline btn-sm" id="btn-clear-all">Clear All</button>
+            </div>
+          </div>
+          <div class="card-body" id="syllabus-tree">
+            <p class="muted">Loading units and topics...</p>
+          </div>
+        </div>
+      </section>
+
+      <!-- Right Column: Brand-Locked Metadata & Compile -->
+      <aside class="sticky-panel">
+        <div class="card">
+          <div class="card-header">
+            <h2>3. Lecture Deck Settings</h2>
+            <span class="muted">Brand-Locked</span>
+          </div>
+          <div class="card-body">
+            <!-- Miniature Live Brand-Locked Title Preview -->
+            <div class="slide-preview" id="slide-preview">
+              <div class="preview-top">
+                <div>
+                  <div class="preview-inst" id="preview-inst">INSTITUTION</div>
+                  <div class="preview-title" id="preview-title">Lecture Title</div>
+                  <div class="muted" style="color:rgba(255,255,255,0.75);font-size:0.72rem;" id="preview-course">COURSE</div>
+                </div>
+                <img id="preview-logo" class="preview-logo" src="/assets/college_logo.png" alt="Logo Preview" />
+              </div>
+              <div class="preview-meta">
+                <span id="preview-instructor">Instructor</span>
+                <span id="preview-date">Date</span>
+              </div>
+            </div>
+
+            <div class="brand-lock-box">
+              <div style="font-size:0.8rem;font-weight:700;color:var(--brand-primary);">
+                Institutional Brand Lock Active
+              </div>
+              <div class="muted" style="font-size:0.75rem;">
+                Logo, header bar, typography, and colors are locked by Admin settings.
+              </div>
+              <div class="swatch-row" id="swatch-row"></div>
+            </div>
+
+            <div class="stats-strip">
+              <div class="stat-box">
+                <div class="stat-num" id="stat-topics">0</div>
+                <div class="stat-lbl">Topics</div>
+              </div>
+              <div class="stat-box">
+                <div class="stat-num" id="stat-subpoints">0</div>
+                <div class="stat-lbl">Sub-points</div>
+              </div>
+              <div class="stat-box">
+                <div class="stat-num" id="stat-slides">1</div>
+                <div class="stat-lbl">Est. Slides</div>
+              </div>
+            </div>
+
+            <form id="compile-form">
+              <div class="field">
+                <label for="lecture-title">Lecture Title</label>
+                <input type="text" id="lecture-title" required placeholder="e.g., Week 3: Graph Algorithms & Shortest Paths" />
+              </div>
+
+              <div class="form-row">
+                <div class="field" style="margin-bottom:0;">
+                  <label for="instructor-name">Instructor Name</label>
+                  <input type="text" id="instructor-name" value="Prof. A. Sharma" />
+                </div>
+                <div class="field" style="margin-bottom:0;">
+                  <label for="lecture-date">Lecture Date</label>
+                  <input type="date" id="lecture-date" />
+                </div>
+              </div>
+
+              <div class="field">
+                <label for="max-per-slide">Max Sub-points per Slide (Auto-Paginate)</label>
+                <select id="max-per-slide">
+                  <option value="3">3 per slide (Spacious)</option>
+                  <option value="4" selected>4 per slide (Balanced)</option>
+                  <option value="5">5 per slide (Compact)</option>
+                </select>
+              </div>
+
+              <div class="toggle-grid">
+                <label class="toggle-item">
+                  <input type="checkbox" id="opt-agenda" checked />
+                  <span>Agenda Slide</span>
+                </label>
+                <label class="toggle-item">
+                  <input type="checkbox" id="opt-dividers" checked />
+                  <span>Unit Dividers</span>
+                </label>
+                <label class="toggle-item">
+                  <input type="checkbox" id="opt-details" checked />
+                  <span>Detail Notes</span>
+                </label>
+                <label class="toggle-item">
+                  <input type="checkbox" id="opt-summary" checked />
+                  <span>Summary &amp; Q&amp;A</span>
+                </label>
+              </div>
+
+              <div class="field">
+                <label for="custom-notes">Optional Summary / Homework Note</label>
+                <textarea id="custom-notes" rows="2" placeholder="Optional announcement or tutorial prompt for the closing slide..."></textarea>
+              </div>
+
+              <button type="submit" class="btn btn-primary btn-block" id="btn-compile">
+                Compile &amp; Download .pptx
+              </button>
+              <div class="status-banner" id="compile-status"></div>
+            </form>
+          </div>
+        </div>
+      </aside>
+    </div>
+  </main>
+
+  <script>
+    const state = {
+      bank: null,
+      selectedCourseId: null,
+      selectedIds: new Set(),
+      filterText: "",
+    };
+
+    const els = {
+      navLogo: document.getElementById("nav-logo"),
+      navInstName: document.getElementById("nav-inst-name"),
+      navInstDept: document.getElementById("nav-inst-dept"),
+      courseSelect: document.getElementById("course-select"),
+      courseMetaPill: document.getElementById("course-meta-pill"),
+      filterInput: document.getElementById("filter-input"),
+      syllabusTree: document.getElementById("syllabus-tree"),
+      btnSelectAll: document.getElementById("btn-select-all"),
+      btnClearAll: document.getElementById("btn-clear-all"),
+      swatchRow: document.getElementById("swatch-row"),
+      statTopics: document.getElementById("stat-topics"),
+      statSubpoints: document.getElementById("stat-subpoints"),
+      statSlides: document.getElementById("stat-slides"),
+      lectureTitle: document.getElementById("lecture-title"),
+      instructorName: document.getElementById("instructor-name"),
+      lectureDate: document.getElementById("lecture-date"),
+      maxPerSlide: document.getElementById("max-per-slide"),
+      optAgenda: document.getElementById("opt-agenda"),
+      optDividers: document.getElementById("opt-dividers"),
+      optDetails: document.getElementById("opt-details"),
+      optSummary: document.getElementById("opt-summary"),
+      customNotes: document.getElementById("custom-notes"),
+      compileForm: document.getElementById("compile-form"),
+      btnCompile: document.getElementById("btn-compile"),
+      compileStatus: document.getElementById("compile-status"),
+      previewInst: document.getElementById("preview-inst"),
+      previewTitle: document.getElementById("preview-title"),
+      previewCourse: document.getElementById("preview-course"),
+      previewInstructor: document.getElementById("preview-instructor"),
+      previewDate: document.getElementById("preview-date"),
+      previewLogo: document.getElementById("preview-logo"),
+    };
+
+    function setDefaultDate() {
+      const today = new Date().toISOString().slice(0, 10);
+      els.lectureDate.value = today;
+    }
+
+    function applyBranding(inst) {
+      if (!inst) return;
+      const root = document.documentElement;
+      if (inst.primary_color) root.style.setProperty("--brand-primary", inst.primary_color);
+      if (inst.accent_color) root.style.setProperty("--brand-accent", inst.accent_color);
+      if (inst.surface_color) root.style.setProperty("--brand-surface", inst.surface_color);
+      if (inst.text_color) root.style.setProperty("--brand-text", inst.text_color);
+
+      els.navInstName.textContent = inst.name || "Brand-Locked Lecture & Slide Compiler";
+      els.navInstDept.textContent = inst.department || "100% Offline Institutional Slide Generator";
+      els.previewInst.textContent = (inst.name || "Institution").toUpperCase();
+
+      const logoUrl = `/assets/college_logo.png?t=${Date.now()}`;
+      els.navLogo.src = logoUrl;
+      els.previewLogo.src = logoUrl;
+
+      const swatches = [
+        { label: "Primary", color: inst.primary_color || "#1B365D" },
+        { label: "Accent", color: inst.accent_color || "#C59B27" },
+        { label: "Surface", color: inst.surface_color || "#F4F6FA" },
+      ];
+      els.swatchRow.innerHTML = swatches
+        .map(
+          (s) =>
+            `<span class="swatch"><span class="swatch-dot" style="background:${s.color};"></span>${s.label} ${s.color}</span>`
+        )
+        .join("");
+    }
+
+    function getCurrentCourse() {
+      if (!state.bank || !state.bank.courses) return null;
+      return state.bank.courses.find((c) => c.id === state.selectedCourseId) || state.bank.courses[0] || null;
+    }
+
+    function populateCourseSelect() {
+      const courses = state.bank?.courses || [];
+      els.courseSelect.innerHTML = "";
+      if (!courses.length) {
+        els.courseSelect.innerHTML = `<option value="">No courses available (add in Admin)</option>`;
+        return;
+      }
+      courses.forEach((course) => {
+        const opt = document.createElement("option");
+        opt.value = course.id;
+        opt.textContent = `${course.code} — ${course.title}`;
+        els.courseSelect.appendChild(opt);
+      });
+      if (!state.selectedCourseId || !courses.some((c) => c.id === state.selectedCourseId)) {
+        state.selectedCourseId = courses[0].id;
+      }
+      els.courseSelect.value = state.selectedCourseId;
+    }
+
+    function preselectFirstTopic(course) {
+      state.selectedIds.clear();
+      if (!course || !course.units?.length) return;
+      const firstTopic = course.units[0]?.topics?.[0];
+      if (firstTopic) {
+        firstTopic.subpoints.forEach((sp) => state.selectedIds.add(sp.id));
+        els.lectureTitle.value = `${course.code}: ${firstTopic.title}`;
+      } else {
+        els.lectureTitle.value = `${course.code}: ${course.title}`;
+      }
+    }
+
+    function renderSyllabusTree() {
+      const course = getCurrentCourse();
+      if (!course) {
+        els.syllabusTree.innerHTML = `<p class="muted">No course found. Open <strong>Admin &amp; Syllabus</strong> to create one.</p>`;
+        els.courseMetaPill.textContent = "0 units";
+        updateStats();
+        return;
+      }
+
+      const unitCount = course.units?.length || 0;
+      const topicCount = (course.units || []).reduce((acc, u) => acc + (u.topics?.length || 0), 0);
+      els.courseMetaPill.textContent = `${course.semester || "Term"} • ${unitCount} Units • ${topicCount} Topics`;
+
+      const query = state.filterText.trim().toLowerCase();
+      let html = "";
+
+      (course.units || []).forEach((unit) => {
+        const visibleTopics = (unit.topics || []).filter((topic) => {
+          if (!query) return true;
+          const matchTopic =
+            topic.title.toLowerCase().includes(query) ||
+            (topic.learning_objective || "").toLowerCase().includes(query);
+          const matchSub = (topic.subpoints || []).some(
+            (sp) =>
+              sp.text.toLowerCase().includes(query) ||
+              (sp.detail || "").toLowerCase().includes(query)
+          );
+          return matchTopic || matchSub;
+        });
+
+        if (!visibleTopics.length) return;
+
+        const unitSubIds = visibleTopics.flatMap((t) => (t.subpoints || []).map((s) => s.id));
+        const unitCheckedCount = unitSubIds.filter((id) => state.selectedIds.has(id)).length;
+        const unitAllChecked = unitSubIds.length > 0 && unitCheckedCount === unitSubIds.length;
+
+        html += `
+          <div class="unit-block" data-unit-id="${unit.id}">
+            <div class="unit-header">
+              <label class="unit-label">
+                <input type="checkbox" class="unit-checkbox" data-unit-id="${unit.id}" ${unitAllChecked ? "checked" : ""} />
+                <span class="unit-badge">UNIT ${unit.unit_number}</span>
+                <span>${escapeHtml(unit.title)}</span>
+              </label>
+              <span class="muted">${unitCheckedCount}/${unitSubIds.length} selected</span>
+            </div>
+        `;
+
+        visibleTopics.forEach((topic) => {
+          const spIds = (topic.subpoints || []).map((s) => s.id);
+          const checkedCount = spIds.filter((id) => state.selectedIds.has(id)).length;
+          const topicChecked = spIds.length > 0 && checkedCount === spIds.length;
+
+          html += `
+            <div class="topic-card" data-topic-id="${topic.id}">
+              <div class="topic-header">
+                <label class="topic-label">
+                  <input type="checkbox" class="topic-checkbox" data-topic-id="${topic.id}" ${topicChecked ? "checked" : ""} />
+                  <span>${escapeHtml(topic.title)}</span>
+                </label>
+                <span class="muted">${checkedCount}/${spIds.length}</span>
+              </div>
+              ${
+                topic.learning_objective
+                  ? `<p class="topic-objective">${escapeHtml(topic.learning_objective)}</p>`
+                  : ""
+              }
+              <div class="subpoint-list">
+                ${(topic.subpoints || [])
+                  .map((sp) => {
+                    const checked = state.selectedIds.has(sp.id);
+                    return `
+                      <label class="subpoint-item ${checked ? "selected" : ""}">
+                        <input type="checkbox" class="subpoint-checkbox" data-sp-id="${sp.id}" ${checked ? "checked" : ""} />
+                        <div>
+                          <div class="subpoint-text">${escapeHtml(sp.text)}</div>
+                          ${sp.detail ? `<div class="subpoint-detail">${escapeHtml(sp.detail)}</div>` : ""}
+                        </div>
+                      </label>
+                    `;
+                  })
+                  .join("")}
+              </div>
+            </div>
+          `;
+        });
+
+        html += `</div>`;
+      });
+
+      els.syllabusTree.innerHTML =
+        html || `<p class="muted">No topics match "${escapeHtml(state.filterText)}".</p>`;
+
+      // Set indeterminate visual state on partial unit/topic checkboxes
+      (course.units || []).forEach((unit) => {
+        const uBox = els.syllabusTree.querySelector(`.unit-checkbox[data-unit-id="${unit.id}"]`);
+        if (uBox) {
+          const allIds = (unit.topics || []).flatMap((t) => (t.subpoints || []).map((s) => s.id));
+          const sel = allIds.filter((id) => state.selectedIds.has(id)).length;
+          uBox.indeterminate = sel > 0 && sel < allIds.length;
+        }
+        (unit.topics || []).forEach((topic) => {
+          const tBox = els.syllabusTree.querySelector(`.topic-checkbox[data-topic-id="${topic.id}"]`);
+          if (tBox) {
+            const allIds = (topic.subpoints || []).map((s) => s.id);
+            const sel = allIds.filter((id) => state.selectedIds.has(id)).length;
+            tBox.indeterminate = sel > 0 && sel < allIds.length;
+          }
+        });
+      });
+
+      bindTreeEvents();
+      updateStats();
+      updatePreview();
+    }
+
+    function bindTreeEvents() {
+      const course = getCurrentCourse();
+      if (!course) return;
+
+      els.syllabusTree.querySelectorAll(".subpoint-checkbox").forEach((cb) => {
+        cb.addEventListener("change", (e) => {
+          const id = e.target.dataset.spId;
+          if (e.target.checked) state.selectedIds.add(id);
+          else state.selectedIds.delete(id);
+          renderSyllabusTree();
+        });
+      });
+
+      els.syllabusTree.querySelectorAll(".topic-checkbox").forEach((cb) => {
+        cb.addEventListener("change", (e) => {
+          const topicId = e.target.dataset.topicId;
+          for (const unit of course.units || []) {
+            const topic = (unit.topics || []).find((t) => t.id === topicId);
+            if (topic) {
+              (topic.subpoints || []).forEach((sp) => {
+                if (e.target.checked) state.selectedIds.add(sp.id);
+                else state.selectedIds.delete(sp.id);
+              });
+              break;
+            }
+          }
+          renderSyllabusTree();
+        });
+      });
+
+      els.syllabusTree.querySelectorAll(".unit-checkbox").forEach((cb) => {
+        cb.addEventListener("change", (e) => {
+          const unitId = e.target.dataset.unitId;
+          const unit = (course.units || []).find((u) => u.id === unitId);
+          if (unit) {
+            (unit.topics || []).forEach((topic) => {
+              (topic.subpoints || []).forEach((sp) => {
+                if (e.target.checked) state.selectedIds.add(sp.id);
+                else state.selectedIds.delete(sp.id);
+              });
+            });
+          }
+          renderSyllabusTree();
+        });
+      });
+    }
+
+    function updateStats() {
+      const course = getCurrentCourse();
+      const maxPer = parseInt(els.maxPerSlide.value, 10) || 4;
+      let selectedUnits = 0;
+      let selectedTopics = 0;
+      let selectedSubpoints = 0;
+      let topicSlides = 0;
+
+      if (course) {
+        (course.units || []).forEach((unit) => {
+          let unitHasTopic = false;
+          (unit.topics || []).forEach((topic) => {
+            const count = (topic.subpoints || []).filter((sp) => state.selectedIds.has(sp.id)).length;
+            if (count > 0) {
+              unitHasTopic = true;
+              selectedTopics += 1;
+              selectedSubpoints += count;
+              topicSlides += Math.ceil(count / maxPer);
+            }
+          });
+          if (unitHasTopic) selectedUnits += 1;
+        });
+      }
+
+      let estSlides = 1; // Title
+      if (selectedTopics > 0) {
+        if (els.optAgenda.checked) estSlides += Math.ceil(selectedTopics / 6);
+        if (els.optDividers.checked) estSlides += selectedUnits;
+        estSlides += topicSlides;
+        if (els.optSummary.checked) estSlides += 1;
+      }
+
+      els.statTopics.textContent = String(selectedTopics);
+      els.statSubpoints.textContent = String(selectedSubpoints);
+      els.statSlides.textContent = String(estSlides);
+      els.btnCompile.disabled = selectedSubpoints === 0;
+    }
+
+    function updatePreview() {
+      const course = getCurrentCourse();
+      els.previewTitle.textContent = els.lectureTitle.value.trim() || (course?.title || "Lecture Title");
+      els.previewCourse.textContent = course ? `${course.code} — ${course.title}` : "No Course";
+      els.previewInstructor.textContent = els.instructorName.value.trim() || "Instructor";
+      els.previewDate.textContent = els.lectureDate.value || "Academic Term";
+    }
+
+    function showStatus(msg, isError = false) {
+      els.compileStatus.textContent = msg;
+      els.compileStatus.className = `status-banner show ${isError ? "err" : "ok"}`;
+    }
+
+    function escapeHtml(str) {
+      return String(str || "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;");
+    }
+
+    async function loadSyllabus() {
+      try {
+        const res = await fetch("/api/syllabus");
+        if (!res.ok) throw new Error("Failed to load syllabus bank");
+        state.bank = await res.json();
+        applyBranding(state.bank.institution);
+        populateCourseSelect();
+        preselectFirstTopic(getCurrentCourse());
+        renderSyllabusTree();
+      } catch (err) {
+        els.syllabusTree.innerHTML = `<p class="muted" style="color:var(--danger);">Error loading syllabus: ${escapeHtml(err.message)}</p>`;
+      }
+    }
+
+    els.courseSelect.addEventListener("change", () => {
+      state.selectedCourseId = els.courseSelect.value;
+      preselectFirstTopic(getCurrentCourse());
+      renderSyllabusTree();
+    });
+
+    els.filterInput.addEventListener("input", () => {
+      state.filterText = els.filterInput.value;
+      renderSyllabusTree();
+    });
+
+    els.btnSelectAll.addEventListener("click", () => {
+      const course = getCurrentCourse();
+      if (!course) return;
+      (course.units || []).forEach((u) =>
+        (u.topics || []).forEach((t) =>
+          (t.subpoints || []).forEach((sp) => state.selectedIds.add(sp.id))
+        )
+      );
+      renderSyllabusTree();
+    });
+
+    els.btnClearAll.addEventListener("click", () => {
+      state.selectedIds.clear();
+      renderSyllabusTree();
+    });
+
+    [els.lectureTitle, els.instructorName, els.lectureDate].forEach((el) =>
+      el.addEventListener("input", updatePreview)
+    );
+    [els.maxPerSlide, els.optAgenda, els.optDividers, els.optSummary].forEach((el) =>
+      el.addEventListener("change", updateStats)
+    );
+
+    els.compileForm.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const course = getCurrentCourse();
+      if (!course || state.selectedIds.size === 0) {
+        showStatus("Select at least one syllabus sub-point before compiling.", true);
+        return;
+      }
+
+      els.btnCompile.disabled = true;
+      els.btnCompile.textContent = "Compiling Brand-Locked Deck...";
+      els.compileStatus.className = "status-banner";
+
+      try {
+        const payload = {
+          course_id: course.id,
+          selected_subpoint_ids: Array.from(state.selectedIds),
+          lecture_title: els.lectureTitle.value.trim(),
+          instructor_name: els.instructorName.value.trim() || "Faculty Member",
+          lecture_date: els.lectureDate.value,
+          include_agenda: els.optAgenda.checked,
+          include_unit_dividers: els.optDividers.checked,
+          include_summary: els.optSummary.checked,
+          include_details: els.optDetails.checked,
+          max_subpoints_per_slide: parseInt(els.maxPerSlide.value, 10) || 4,
+          custom_notes: els.customNotes.value.trim(),
+        };
+
+        const res = await fetch("/api/compile", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload),
+        });
+
+        if (!res.ok) {
+          const errBody = await res.json().catch(() => ({}));
+          throw new Error(errBody.detail || `Server returned ${res.status}`);
+        }
+
+        const blob = await res.blob();
+        const disposition = res.headers.get("Content-Disposition") || "";
+        const match = disposition.match(/filename="?([^"]+)"?/i);
+        const filename = match ? match[1] : `${course.code}_Lecture.pptx`;
+
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = filename;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        URL.revokeObjectURL(url);
+
+        showStatus(`Compiled and downloaded "${filename}" (${state.selectedIds.size} sub-points).`);
+      } catch (err) {
+        showStatus(`Compilation failed: ${err.message}`, true);
+      } finally {
+        els.btnCompile.disabled = state.selectedIds.size === 0;
+        els.btnCompile.textContent = "Compile & Download .pptx";
+      }
+    });
+
+    setDefaultDate();
+    loadSyllabus();
+  </script>
+</body>
+</html>

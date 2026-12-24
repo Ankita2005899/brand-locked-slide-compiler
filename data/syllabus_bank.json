@@ -1,0 +1,316 @@
+{
+  "institution": {
+    "name": "Apex Institute of Engineering & Technology",
+    "department": "Department of Computer Science & Engineering",
+    "tagline": "Brand-Locked Academic Slide System",
+    "primary_color": "#1B365D",
+    "accent_color": "#C59B27",
+    "surface_color": "#F4F6FA",
+    "text_color": "#1E293B",
+    "footer_text": "Apex Institute of Engineering & Technology | Official Lecture Material"
+  },
+  "courses": [
+    {
+      "id": "cs301",
+      "code": "CS301",
+      "title": "Data Structures & Algorithms",
+      "semester": "Semester III",
+      "units": [
+        {
+          "id": "cs301-u1",
+          "unit_number": 1,
+          "title": "Asymptotic Analysis & Linear Data Structures",
+          "topics": [
+            {
+              "id": "cs301-u1-t1",
+              "title": "Algorithm Complexity & Asymptotic Bounds",
+              "learning_objective": "Evaluate algorithm scalability using formal asymptotic notation and recurrence relations.",
+              "subpoints": [
+                {
+                  "id": "cs301-u1-t1-s1",
+                  "text": "Best, average, and worst-case execution analysis",
+                  "detail": "Characterize performance independently of hardware by counting primitive operations as input size n grows."
+                },
+                {
+                  "id": "cs301-u1-t1-s2",
+                  "text": "Big-O, Big-Omega, and Big-Theta formal definitions",
+                  "detail": "Distinguish upper bounds O(g(n)), lower bounds Omega(g(n)), and tight asymptotic equivalence Theta(g(n))."
+                },
+                {
+                  "id": "cs301-u1-t1-s3",
+                  "text": "Growth hierarchy: O(1), O(log n), O(n), O(n log n), O(n^2)",
+                  "detail": "Compare operation counts at n = 10^3 and n = 10^6 to justify algorithmic optimization."
+                },
+                {
+                  "id": "cs301-u1-t1-s4",
+                  "text": "Master Theorem for divide-and-conquer recurrences",
+                  "detail": "Solve T(n) = aT(n/b) + f(n) across leaf-heavy, balanced, and root-heavy regimes."
+                }
+              ]
+            },
+            {
+              "id": "cs301-u1-t2",
+              "title": "Stacks, Queues & Linked Lists",
+              "learning_objective": "Select and implement linear abstract data types based on access patterns and memory trade-offs.",
+              "subpoints": [
+                {
+                  "id": "cs301-u1-t2-s1",
+                  "text": "Contiguous arrays vs. pointer-based linked nodes",
+                  "detail": "Compare O(1) random indexing and cache locality against O(1) structural splicing."
+                },
+                {
+                  "id": "cs301-u1-t2-s2",
+                  "text": "LIFO stack mechanics and call-frame evaluation",
+                  "detail": "Apply push/pop semantics to expression parsing, backtracking, and recursion elimination."
+                },
+                {
+                  "id": "cs301-u1-t2-s3",
+                  "text": "Circular array queues and double-ended deques",
+                  "detail": "Prevent false overflow via modulo wrap-around indexing in bounded buffers."
+                },
+                {
+                  "id": "cs301-u1-t2-s4",
+                  "text": "Doubly linked list invariants and sentinel nodes",
+                  "detail": "Simplify boundary checks during insertion and deletion using dummy head/tail sentinels."
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "cs301-u2",
+          "unit_number": 2,
+          "title": "Trees, Heaps & Graph Algorithms",
+          "topics": [
+            {
+              "id": "cs301-u2-t1",
+              "title": "Balanced Binary Search Trees & Heaps",
+              "learning_objective": "Maintain logarithmic search and priority operations under dynamic updates.",
+              "subpoints": [
+                {
+                  "id": "cs301-u2-t1-s1",
+                  "text": "BST ordering invariant and traversal orders",
+                  "detail": "Verify in-order sorted output alongside pre-order and post-order recursive patterns."
+                },
+                {
+                  "id": "cs301-u2-t1-s2",
+                  "text": "AVL balance factors and single/double rotations",
+                  "detail": "Restore |h(L) - h(R)| <= 1 in O(1) pointer reassignments after insertion or deletion."
+                },
+                {
+                  "id": "cs301-u2-t1-s3",
+                  "text": "Binary max/min heap representation in arrays",
+                  "detail": "Map parent i to children 2i + 1 and 2i + 2 with O(n) Floyd heapify construction."
+                },
+                {
+                  "id": "cs301-u2-t1-s4",
+                  "text": "Priority queues for scheduling and top-k selection",
+                  "detail": "Achieve O(log n) extract-min and decrease-key operations in event-driven systems."
+                }
+              ]
+            },
+            {
+              "id": "cs301-u2-t2",
+              "title": "Graph Traversals & Shortest Paths",
+              "learning_objective": "Model network relationships with graphs and compute reachability and optimal paths.",
+              "subpoints": [
+                {
+                  "id": "cs301-u2-t2-s1",
+                  "text": "Adjacency matrix vs. adjacency list representations",
+                  "detail": "Balance O(V^2) space and O(1) edge lookup against O(V + E) sparse graph storage."
+                },
+                {
+                  "id": "cs301-u2-t2-s2",
+                  "text": "Breadth-First Search (BFS) for unweighted shortest paths",
+                  "detail": "Explore vertices in non-decreasing hop count using a FIFO frontier queue."
+                },
+                {
+                  "id": "cs301-u2-t2-s3",
+                  "text": "Depth-First Search (DFS), cycles, and topological sort",
+                  "detail": "Classify tree, back, forward, and cross edges to detect cycles and order DAG dependencies."
+                },
+                {
+                  "id": "cs301-u2-t2-s4",
+                  "text": "Dijkstra's greedy relaxation for non-negative weights",
+                  "detail": "Compute single-source shortest paths in O((V + E) log V) using a binary heap."
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "cs402",
+      "code": "CS402",
+      "title": "Operating Systems & Concurrency",
+      "semester": "Semester IV",
+      "units": [
+        {
+          "id": "cs402-u1",
+          "unit_number": 1,
+          "title": "Processes, Threads & CPU Scheduling",
+          "topics": [
+            {
+              "id": "cs402-u1-t1",
+              "title": "Process Architecture & Context Switching",
+              "learning_objective": "Explain how the OS kernel virtualizes the CPU across isolated execution contexts.",
+              "subpoints": [
+                {
+                  "id": "cs402-u1-t1-s1",
+                  "text": "Process Control Block (PCB) and address space layout",
+                  "detail": "Track registers, program counter, page tables, and open file descriptors per process."
+                },
+                {
+                  "id": "cs402-u1-t1-s2",
+                  "text": "User mode, kernel mode, and system call traps",
+                  "detail": "Enforce hardware privilege boundaries during I/O, fork, and exec transitions."
+                },
+                {
+                  "id": "cs402-u1-t1-s3",
+                  "text": "Threads vs. processes: shared heap, private stacks",
+                  "detail": "Reduce context-switch overhead by sharing virtual memory across worker threads."
+                },
+                {
+                  "id": "cs402-u1-t1-s4",
+                  "text": "Preemptive scheduling metrics and Round-Robin tuning",
+                  "detail": "Trade off turnaround time, response latency, and quantum context-switch cost."
+                }
+              ]
+            },
+            {
+              "id": "cs402-u1-t2",
+              "title": "Synchronization & Deadlock Prevention",
+              "learning_objective": "Eliminate race conditions and deadlocks in multi-threaded programs.",
+              "subpoints": [
+                {
+                  "id": "cs402-u1-t2-s1",
+                  "text": "Critical sections, atomicity, and hardware CAS primitives",
+                  "detail": "Use atomic Compare-And-Swap and Test-And-Set instructions to build mutual exclusion."
+                },
+                {
+                  "id": "cs402-u1-t2-s2",
+                  "text": "Mutex locks, counting semaphores, and condition variables",
+                  "detail": "Coordinate producer-consumer bounded buffers without busy-waiting."
+                },
+                {
+                  "id": "cs402-u1-t2-s3",
+                  "text": "Coffman's four necessary conditions for deadlock",
+                  "detail": "Analyze mutual exclusion, hold-and-wait, no preemption, and circular wait."
+                },
+                {
+                  "id": "cs402-u1-t2-s4",
+                  "text": "Lock ordering and Banker's safety algorithm",
+                  "detail": "Enforce global resource acquisition hierarchies to guarantee deadlock freedom."
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "cs402-u2",
+          "unit_number": 2,
+          "title": "Virtual Memory & File Systems",
+          "topics": [
+            {
+              "id": "cs402-u2-t1",
+              "title": "Paging, TLBs & Page Replacement",
+              "learning_objective": "Trace virtual-to-physical address translation and manage page faults efficiently.",
+              "subpoints": [
+                {
+                  "id": "cs402-u2-t1-s1",
+                  "text": "Multi-level page tables and Translation Lookaside Buffer",
+                  "detail": "Compress sparse 64-bit address spaces while preserving fast hardware TLB hit paths."
+                },
+                {
+                  "id": "cs402-u2-t1-s2",
+                  "text": "Demand paging and copy-on-write (CoW) optimization",
+                  "detail": "Defer physical frame allocation until write faults occur after process creation."
+                },
+                {
+                  "id": "cs402-u2-t1-s3",
+                  "text": "FIFO, LRU, and Clock page replacement policies",
+                  "detail": "Avoid Belady's anomaly and approximate Least Recently Used with reference bits."
+                },
+                {
+                  "id": "cs402-u2-t1-s4",
+                  "text": "Working set model and thrashing mitigation",
+                  "detail": "Prevent excessive disk paging when aggregate working sets exceed physical RAM."
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "ai501",
+      "code": "AI501",
+      "title": "Foundations of Machine Learning",
+      "semester": "Semester V",
+      "units": [
+        {
+          "id": "ai501-u1",
+          "unit_number": 1,
+          "title": "Supervised Learning & Generalization",
+          "topics": [
+            {
+              "id": "ai501-u1-t1",
+              "title": "Linear Regression, Loss Functions & Gradient Descent",
+              "learning_objective": "Formulate empirical risk minimization and optimize continuous model parameters.",
+              "subpoints": [
+                {
+                  "id": "ai501-u1-t1-s1",
+                  "text": "Mean Squared Error (MSE) and closed-form normal equations",
+                  "detail": "Derive theta = (X^T X)^(-1) X^T y and understand O(d^3) matrix inversion limits."
+                },
+                {
+                  "id": "ai501-u1-t1-s2",
+                  "text": "Batch, stochastic, and mini-batch gradient descent",
+                  "detail": "Balance gradient variance against per-step computational cost on large datasets."
+                },
+                {
+                  "id": "ai501-u1-t1-s3",
+                  "text": "Bias-variance trade-off and learning curves",
+                  "detail": "Diagnose underfitting vs. overfitting using training and validation error gaps."
+                },
+                {
+                  "id": "ai501-u1-t1-s4",
+                  "text": "L1 (Lasso) and L2 (Ridge) regularization penalties",
+                  "detail": "Shrink parameter norms to curb variance and induce feature sparsity with L1."
+                }
+              ]
+            },
+            {
+              "id": "ai501-u1-t2",
+              "title": "Classification, Logistic Regression & Evaluation",
+              "learning_objective": "Build probabilistic classifiers and select appropriate performance metrics.",
+              "subpoints": [
+                {
+                  "id": "ai501-u1-t2-s1",
+                  "text": "Sigmoid activation and binary cross-entropy loss",
+                  "detail": "Interpret log-odds linear boundaries and convex negative log-likelihood objectives."
+                },
+                {
+                  "id": "ai501-u1-t2-s2",
+                  "text": "Confusion matrix, precision, recall, and F1-score",
+                  "detail": "Evaluate imbalanced medical or fraud datasets where accuracy is misleading."
+                },
+                {
+                  "id": "ai501-u1-t2-s3",
+                  "text": "ROC-AUC and precision-recall threshold curves",
+                  "detail": "Assess ranking quality independently of a single operating threshold."
+                },
+                {
+                  "id": "ai501-u1-t2-s4",
+                  "text": "Stratified k-fold cross-validation protocol",
+                  "detail": "Preserve class proportions across folds and prevent data leakage during scaling."
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
