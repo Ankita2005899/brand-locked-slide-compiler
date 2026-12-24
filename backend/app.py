@@ -5,18 +5,22 @@ from __future__ import annotations
 import base64
 import json
 import re
+import tempfile
 import uuid
+from email.parser import BytesParser
+from email.policy import default as email_policy
 from io import BytesIO
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
-from fastapi import FastAPI, HTTPException
+from fastapi import BackgroundTasks, FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
+from fastapi.staticfiles import StaticFiles
 from PIL import Image, UnidentifiedImageError
 from pydantic import BaseModel, Field
 
 from assets.generate_logo import generate_college_logo
-from backend.pptx_compiler import compile_lecture_pptx
+from backend.pptx_compiler import compile_lecture_pptx, compile_topic_pptx
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 DATA_PATH = BASE_DIR / "data" / "syllabus_bank.json"
@@ -24,15 +28,19 @@ ASSETS_DIR = BASE_DIR / "assets"
 LOGO_PATH = ASSETS_DIR / "college_logo.png"
 FRONTEND_DIR = BASE_DIR / "frontend"
 
+MAX_LOGO_BYTES = 2 * 1024 * 1024  # 2 MB
+ALLOWED_LOGO_MIMES = {"image/png", "image/jpeg", "image/jpg"}
+ALLOWED_PIL_FORMATS = {"PNG", "JPEG"}
+
 app = FastAPI(
     title="Brand-Locked Lecture & Slide Compiler",
     description="100% offline FastAPI + python-pptx lecture slide compiler",
-    version="1.1.0",
+    version="1.2.0",
 )
 
 
 # ---------------------------------------------------------------------------
-# Data persistence helpers
+# Data persistence & lookup helpers
 # ---------------------------------------------------------------------------
 
 def _load_bank() -> dict[str, Any]:
@@ -44,8 +52,10 @@ def _load_bank() -> dict[str, Any]:
 
 def _save_bank(bank: dict[str, Any]) -> None:
     DATA_PATH.parent.mkdir(parents=True, exist_ok=True)
-    with DATA_PATH.open("w", encoding="utf-8") as f:
+    tmp_path = DATA_PATH.with_suffix(".json.tmp")
+    with tmp_path.open("w", encoding="utf-8") as f:
         json.dump(bank, f, indent=2, ensure_ascii=False)
+    tmp_path.replace(DATA_PATH)
 
 
 def _slug_id(prefix: str) -> str:
@@ -73,6 +83,22 @@ def _find_topic(unit: dict[str, Any], topic_id: str) -> dict[str, Any]:
     raise HTTPException(status_code=404, detail=f"Topic '{topic_id}' not found.")
 
 
+def _locate_topic_anywhere(bank: dict[str, Any], topic_id: str) -> tuple[dict[str, Any], dict[str, Any], dict[str, Any]]:
+    for course in bank.get("courses", []):
+        for unit in course.get("units", []):
+            for topic in unit.get("topics", []):
+                if topic.get("id") == topic_id:
+                    return course, unit, topic
+    raise HTTPException(status_code=404, detail=f"Topic '{topic_id}' not found.")
+
+
+def _cleanup_file(path: Path) -> None:
+    try:
+        path.unlink(missing_ok=True)
+    except OSError:
+        pass
+
+
 # ---------------------------------------------------------------------------
 # Pydantic schemas
 # ---------------------------------------------------------------------------
@@ -92,6 +118,17 @@ class TopicIn(BaseModel):
     subpoints: list[SubpointIn] = Field(default_factory=list)
 
 
+class AdminTopicCreateIn(BaseModel):
+    """Add a new topic (course_id + unit_id + title) or append sub-point(s) to an existing topic_id."""
+    course_id: str | None = None
+    unit_id: str | None = None
+    topic_id: str | None = None
+    title: str | None = Field(None, max_length=200)
+    learning_objective: str = Field("", max_length=400)
+    subpoints: list[SubpointIn] = Field(default_factory=list)
+    subpoint: SubpointIn | None = None
+
+
 class UnitIn(BaseModel):
     unit_number: int = Field(1, ge=1, le=50)
     title: str = Field(..., min_length=1, max_length=200)
@@ -109,16 +146,22 @@ class InstitutionIn(BaseModel):
     name: str = Field(..., min_length=1, max_length=180)
     department: str = Field("", max_length=180)
     tagline: str = Field("", max_length=180)
-    primary_color: str = Field("#1B365D", pattern=r"^#[0-9A-Fa-f]{6}$")
-    accent_color: str = Field("#C59B27", pattern=r"^#[0-9A-Fa-f]{6}$")
-    surface_color: str = Field("#F4F6FA", pattern=r"^#[0-9A-Fa-f]{6}$")
-    text_color: str = Field("#1E293B", pattern=r"^#[0-9A-Fa-f]{6}$")
+    primary_color: str = Field("#2563EB", pattern=r"^#[0-9A-Fa-f]{6}$")
+    accent_color: str = Field("#10B981", pattern=r"^#[0-9A-Fa-f]{6}$")
+    surface_color: str = Field("#FFFFFF", pattern=r"^#[0-9A-Fa-f]{6}$")
+    text_color: str = Field("#0F172A", pattern=r"^#[0-9A-Fa-f]{6}$")
     footer_text: str = Field("", max_length=220)
 
 
-class LogoUploadIn(BaseModel):
-    filename: str = Field("college_logo.png", max_length=150)
-    data_url: str = Field(..., min_length=20)
+class GenerateDeckRequest(BaseModel):
+    topic_id: str = Field(..., min_length=1)
+    faculty_name: str = Field("Faculty Member", min_length=1, max_length=120)
+    selected_point_ids: list[str] = Field(..., min_length=1)
+    custom_title: str = Field("", max_length=200)
+    custom_bullets: list[str] = Field(default_factory=list)
+    deck_preset: Literal["standard", "compact", "detailed", "full", "quick", "lecture"] = "standard"
+    lecture_date: str = Field("", max_length=60)
+    custom_notes: str = Field("", max_length=800)
 
 
 class CompileRequest(BaseModel):
@@ -136,44 +179,91 @@ class CompileRequest(BaseModel):
     custom_notes: str = Field("", max_length=800)
 
 
+def _serialize_subpoints(topic_id: str, items: list[SubpointIn]) -> list[dict[str, Any]]:
+    serialized: list[dict[str, Any]] = []
+    for sp in items:
+        bullets = [b.strip() for b in sp.bullets if b.strip()]
+        if not sp.label.strip() or not bullets:
+            continue
+        serialized.append(
+            {
+                "id": sp.id or _slug_id(f"{topic_id}-s"),
+                "label": sp.label.strip(),
+                "slide_title": sp.slide_title.strip() or sp.label.strip(),
+                "bullets": bullets,
+                "formula_or_note": sp.formula_or_note.strip(),
+                "default_selected": sp.default_selected,
+            }
+        )
+    return serialized
+
+
+def _extract_logo_payload(content_type: str, body: bytes) -> tuple[bytes, str | None]:
+    """Extract raw image bytes & declared MIME from multipart/form-data, JSON data URL, or raw image body."""
+    ct_lower = (content_type or "").lower()
+
+    if "multipart/form-data" in ct_lower:
+        raw_msg = f"Content-Type: {content_type}\r\nMIME-Version: 1.0\r\n\r\n".encode("latin-1") + body
+        parsed = BytesParser(policy=email_policy).parsebytes(raw_msg)
+        if not parsed.is_multipart():
+            raise HTTPException(status_code=400, detail="Malformed multipart/form-data payload.")
+        for part in parsed.iter_parts():
+            if part.get_filename() or (part.get_content_type() or "").startswith("image/"):
+                payload_bytes = part.get_payload(decode=True) or b""
+                return payload_bytes, (part.get_content_type() or "").lower()
+        raise HTTPException(status_code=400, detail="No image file part found in multipart upload.")
+
+    if "application/json" in ct_lower:
+        try:
+            obj = json.loads(body.decode("utf-8"))
+        except Exception as exc:
+            raise HTTPException(status_code=400, detail="Invalid JSON payload.") from exc
+        data_url = str(obj.get("data_url", "")).strip()
+        if not data_url:
+            raise HTTPException(status_code=400, detail="Missing 'data_url' field.")
+        declared_mime: str | None = None
+        if "," in data_url:
+            header, b64_part = data_url.split(",", 1)
+            match = re.match(r"^data:([^;]+);base64$", header.strip(), re.IGNORECASE)
+            if match:
+                declared_mime = match.group(1).lower()
+        else:
+            b64_part = data_url
+        try:
+            return base64.b64decode(b64_part, validate=True), declared_mime
+        except Exception as exc:
+            raise HTTPException(status_code=400, detail="Invalid base64 image data.") from exc
+
+    # Direct binary upload (e.g. Content-Type: image/png or image/jpeg)
+    base_ct = ct_lower.split(";", 1)[0].strip()
+    return body, base_ct or None
+
+
+def _save_validated_logo(raw_bytes: bytes, declared_mime: str | None) -> tuple[int, int]:
+    if not raw_bytes:
+        raise HTTPException(status_code=400, detail="Empty logo upload.")
+    if len(raw_bytes) > MAX_LOGO_BYTES:
+        raise HTTPException(status_code=413, detail="Logo file exceeds the 2 MB maximum limit.")
+    if declared_mime and declared_mime not in ALLOWED_LOGO_MIMES:
+        raise HTTPException(status_code=415, detail="Only PNG and JPG/JPEG logos are allowed.")
+
+    try:
+        with Image.open(BytesIO(raw_bytes)) as img:
+            if (img.format or "").upper() not in ALLOWED_PIL_FORMATS:
+                raise HTTPException(status_code=415, detail="Only PNG and JPG/JPEG image formats are supported.")
+            rgba = img.convert("RGBA")
+            rgba.thumbnail((800, 800), Image.Resampling.LANCZOS)
+            LOGO_PATH.parent.mkdir(parents=True, exist_ok=True)
+            rgba.save(LOGO_PATH, format="PNG")
+            return rgba.size
+    except HTTPException:
+        raise
+    except UnidentifiedImageError as exc:
+        raise HTTPException(status_code=415, detail="Uploaded file is not a valid PNG or JPG image.") from exc
+
+
 # ---------------------------------------------------------------------------
-# Frontend & Static Asset Routes (100% local, zero CDN)
-# ---------------------------------------------------------------------------
-
-@app.get("/")
-def serve_index() -> FileResponse:
-    return FileResponse(FRONTEND_DIR / "index.html")
-
-
-@app.get("/index.html")
-def serve_index_alias() -> FileResponse:
-    return FileResponse(FRONTEND_DIR / "index.html")
-
-
-@app.get("/admin")
-@app.get("/admin.html")
-def serve_admin() -> FileResponse:
-    return FileResponse(FRONTEND_DIR / "admin.html")
-
-
-@app.get("/styles.css")
-def serve_styles() -> FileResponse:
-    return FileResponse(FRONTEND_DIR / "styles.css", media_type="text/css")
-
-
-@app.get("/assets/college_logo.png")
-def serve_logo() -> FileResponse:
-    if not LOGO_PATH.exists():
-        generate_college_logo(LOGO_PATH)
-    return FileResponse(
-        LOGO_PATH,
-        media_type="image/png",
-        headers={"Cache-Control": "no-store, max-age=0"},
-    )
-
-
-# ---------------------------------------------------------------------------
-# API Routes
+# Requested Offline API Endpoints
 # ---------------------------------------------------------------------------
 
 @app.get("/api/health")
@@ -187,10 +277,174 @@ def health_check() -> dict[str, Any]:
     }
 
 
-@app.get("/api/syllabus")
-def get_syllabus() -> dict[str, Any]:
+@app.get("/api/catalog")
+def get_catalog() -> dict[str, Any]:
+    """Return institutional brand info plus courses, units, and topics from data/syllabus_bank.json."""
     return _load_bank()
 
+
+@app.get("/api/syllabus")
+def get_syllabus() -> dict[str, Any]:
+    """Alias for /api/catalog."""
+    return _load_bank()
+
+
+@app.get("/api/topics/{topic_id}")
+def get_topic_subpoints(topic_id: str) -> dict[str, Any]:
+    """Return all selectable checkbox sub-points and parent metadata for a given topic_id."""
+    bank = _load_bank()
+    course, unit, topic = _locate_topic_anywhere(bank, topic_id)
+    return {
+        "course_id": course.get("id"),
+        "course_code": course.get("course_code") or course.get("code"),
+        "course_title": course.get("title"),
+        "semester": course.get("semester", ""),
+        "department": course.get("department") or bank.get("institution", {}).get("department", ""),
+        "footer_text": course.get("footer_text") or bank.get("institution", {}).get("footer_text", ""),
+        "unit_id": unit.get("id"),
+        "unit_number": unit.get("unit_number"),
+        "unit_title": unit.get("title"),
+        "topic_id": topic.get("id"),
+        "title": topic.get("title"),
+        "learning_objective": topic.get("learning_objective", ""),
+        "subpoints": topic.get("subpoints", []),
+    }
+
+
+@app.post("/api/generate-deck")
+def generate_deck(payload: GenerateDeckRequest, background_tasks: BackgroundTasks) -> FileResponse:
+    """Generate a 16:9 .pptx deck for a topic and stream it back as a downloadable FileResponse."""
+    bank = _load_bank()
+    institution = bank.get("institution", {})
+    course, unit, topic = _locate_topic_anywhere(bank, payload.topic_id)
+
+    selected_set = set(payload.selected_point_ids)
+    chosen_subpoints = [sp for sp in topic.get("subpoints", []) if sp.get("id") in selected_set]
+    if not chosen_subpoints:
+        raise HTTPException(
+            status_code=400,
+            detail="None of the selected_point_ids match sub-points in this topic.",
+        )
+
+    if not LOGO_PATH.exists():
+        generate_college_logo(LOGO_PATH)
+
+    preset = payload.deck_preset.lower()
+    if preset in ("compact", "quick"):
+        include_agenda = False
+        include_unit_dividers = False
+        include_summary = False
+        include_details = True
+        max_bullets = 5
+    elif preset in ("detailed", "lecture"):
+        include_agenda = True
+        include_unit_dividers = True
+        include_summary = True
+        include_details = True
+        max_bullets = 4
+    else:  # standard / full
+        include_agenda = True
+        include_unit_dividers = False
+        include_summary = True
+        include_details = True
+        max_bullets = 5
+
+    lecture_title = payload.custom_title.strip() or topic.get("title", "Lecture Deck")
+    filtered_unit = {**unit, "topics": [{**topic, "subpoints": chosen_subpoints}]}
+
+    pptx_stream = compile_lecture_pptx(
+        institution=institution,
+        course=course,
+        selected_units=[filtered_unit],
+        lecture_title=lecture_title,
+        instructor_name=payload.faculty_name,
+        lecture_date=payload.lecture_date,
+        logo_path=LOGO_PATH,
+        include_agenda=include_agenda,
+        include_unit_dividers=include_unit_dividers,
+        include_summary=include_summary,
+        include_details=include_details,
+        max_bullets_per_slide=max_bullets,
+        custom_notes=payload.custom_notes,
+        custom_bullets=payload.custom_bullets,
+    )
+
+    course_code = course.get("course_code") or course.get("code") or "Lecture"
+    safe_slug = re.sub(r"[^A-Za-z0-9_-]+", "_", f"{course_code}_{lecture_title}").strip("_")
+    download_name = f"{safe_slug[:60] or 'Lecture_Deck'}.pptx"
+
+    with tempfile.NamedTemporaryFile(delete=False, suffix=".pptx") as tmp:
+        tmp.write(pptx_stream.getvalue())
+        tmp_path = Path(tmp.name)
+
+    background_tasks.add_task(_cleanup_file, tmp_path)
+    return FileResponse(
+        path=tmp_path,
+        media_type="application/vnd.openxmlformats-officedocument.presentationml.presentation",
+        filename=download_name,
+    )
+
+
+@app.post("/api/admin/topic", status_code=201)
+def admin_add_topic_or_subpoint(payload: AdminTopicCreateIn) -> dict[str, Any]:
+    """Safely add a new topic (when course_id+unit_id+title are given) or append sub-point(s) to an existing topic."""
+    bank = _load_bank()
+    incoming_subpoints = list(payload.subpoints)
+    if payload.subpoint is not None:
+        incoming_subpoints.append(payload.subpoint)
+
+    # Case 1: Append sub-point(s) to an existing topic_id
+    if payload.topic_id:
+        _, _, topic = _locate_topic_anywhere(bank, payload.topic_id)
+        added = _serialize_subpoints(payload.topic_id, incoming_subpoints)
+        if not added:
+            raise HTTPException(
+                status_code=400,
+                detail="Provide at least one valid sub-point with label and bullets.",
+            )
+        topic.setdefault("subpoints", []).extend(added)
+        _save_bank(bank)
+        return {"status": "subpoints_added", "topic_id": payload.topic_id, "added": added, "topic": topic}
+
+    # Case 2: Create a brand-new topic under course_id + unit_id
+    if not payload.course_id or not payload.unit_id or not (payload.title or "").strip():
+        raise HTTPException(
+            status_code=400,
+            detail="Provide either 'topic_id' (to add sub-points) or 'course_id', 'unit_id', and 'title' (to create a new topic).",
+        )
+    course = _find_course(bank, payload.course_id)
+    unit = _find_unit(course, payload.unit_id)
+    topic_id = _slug_id(f"{payload.unit_id}-t")
+    new_topic = {
+        "id": topic_id,
+        "title": payload.title.strip(),
+        "learning_objective": payload.learning_objective.strip(),
+        "subpoints": _serialize_subpoints(topic_id, incoming_subpoints),
+    }
+    unit.setdefault("topics", []).append(new_topic)
+    _save_bank(bank)
+    return {"status": "topic_created", "topic": new_topic}
+
+
+@app.post("/api/admin/logo")
+async def admin_upload_logo(request: Request) -> dict[str, Any]:
+    """Upload college_logo.png (validates PNG/JPG MIME and <= 2 MB) and save to assets/college_logo.png."""
+    content_type = request.headers.get("content-type", "")
+    body = await request.body()
+    raw_bytes, declared_mime = _extract_logo_payload(content_type, body)
+    width, height = _save_validated_logo(raw_bytes, declared_mime)
+    return {
+        "status": "updated",
+        "width": width,
+        "height": height,
+        "max_bytes": MAX_LOGO_BYTES,
+        "path": "/assets/college_logo.png",
+    }
+
+
+# ---------------------------------------------------------------------------
+# Full Admin CRUD & Multi-Topic Compiler Compatibility Routes
+# ---------------------------------------------------------------------------
 
 @app.put("/api/institution")
 def update_institution(payload: InstitutionIn) -> dict[str, Any]:
@@ -286,25 +540,6 @@ def delete_unit(course_id: str, unit_id: str) -> JSONResponse:
     return JSONResponse({"status": "deleted", "unit_id": unit_id})
 
 
-def _serialize_subpoints(topic_id: str, items: list[SubpointIn]) -> list[dict[str, Any]]:
-    serialized: list[dict[str, Any]] = []
-    for sp in items:
-        bullets = [b.strip() for b in sp.bullets if b.strip()]
-        if not sp.label.strip() or not bullets:
-            continue
-        serialized.append(
-            {
-                "id": sp.id or _slug_id(f"{topic_id}-s"),
-                "label": sp.label.strip(),
-                "slide_title": sp.slide_title.strip() or sp.label.strip(),
-                "bullets": bullets,
-                "formula_or_note": sp.formula_or_note.strip(),
-                "default_selected": sp.default_selected,
-            }
-        )
-    return serialized
-
-
 @app.post("/api/courses/{course_id}/units/{unit_id}/topics", status_code=201)
 def create_topic(course_id: str, unit_id: str, payload: TopicIn) -> dict[str, Any]:
     bank = _load_bank()
@@ -349,33 +584,8 @@ def delete_topic(course_id: str, unit_id: str, topic_id: str) -> JSONResponse:
 
 
 @app.post("/api/logo")
-def upload_logo(payload: LogoUploadIn) -> dict[str, Any]:
-    """Decode base64 data URL image, normalize to PNG via Pillow, and save."""
-    data_url = payload.data_url.strip()
-    if "," in data_url:
-        _, b64_part = data_url.split(",", 1)
-    else:
-        b64_part = data_url
-
-    try:
-        raw_bytes = base64.b64decode(b64_part, validate=True)
-    except Exception as exc:
-        raise HTTPException(status_code=400, detail="Invalid base64 image payload.") from exc
-
-    if len(raw_bytes) > 5 * 1024 * 1024:
-        raise HTTPException(status_code=400, detail="Logo image must be under 5 MB.")
-
-    try:
-        with Image.open(BytesIO(raw_bytes)) as img:
-            img = img.convert("RGBA")
-            img.thumbnail((800, 800), Image.Resampling.LANCZOS)
-            LOGO_PATH.parent.mkdir(parents=True, exist_ok=True)
-            img.save(LOGO_PATH, format="PNG")
-            width, height = img.size
-    except UnidentifiedImageError as exc:
-        raise HTTPException(status_code=400, detail="Uploaded file is not a valid image.") from exc
-
-    return {"status": "updated", "width": width, "height": height, "path": "/assets/college_logo.png"}
+async def upload_logo_alias(request: Request) -> dict[str, Any]:
+    return await admin_upload_logo(request)
 
 
 @app.post("/api/logo/reset")
@@ -392,6 +602,7 @@ def reset_logo() -> dict[str, Any]:
 
 @app.post("/api/compile")
 def compile_slides(payload: CompileRequest) -> StreamingResponse:
+    """Multi-topic lecture deck compiler endpoint."""
     bank = _load_bank()
     institution = bank.get("institution", {})
     course = _find_course(bank, payload.course_id)
@@ -444,3 +655,26 @@ def compile_slides(payload: CompileRequest) -> StreamingResponse:
         media_type="application/vnd.openxmlformats-officedocument.presentationml.presentation",
         headers={"Content-Disposition": f'attachment; filename="{filename}"'},
     )
+
+
+# ---------------------------------------------------------------------------
+# Static Frontend & Assets Serving (mounted after API routes)
+# ---------------------------------------------------------------------------
+
+@app.get("/assets/college_logo.png")
+def serve_logo() -> FileResponse:
+    if not LOGO_PATH.exists():
+        generate_college_logo(LOGO_PATH)
+    return FileResponse(
+        LOGO_PATH,
+        media_type="image/png",
+        headers={"Cache-Control": "no-store, max-age=0"},
+    )
+
+
+@app.get("/admin")
+def serve_admin_alias() -> FileResponse:
+    return FileResponse(FRONTEND_DIR / "admin.html")
+
+
+app.mount("/", StaticFiles(directory=str(FRONTEND_DIR), html=True), name="frontend")

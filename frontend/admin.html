@@ -37,7 +37,7 @@
         <div class="card">
           <div class="card-header">
             <h2>College Logo</h2>
-            <span class="muted">PNG / JPG / WEBP</span>
+            <span class="muted">PNG / JPG (Max 2 MB)</span>
           </div>
           <div class="card-body">
             <div class="logo-dropzone">
@@ -45,7 +45,7 @@
               <div class="muted" style="margin-bottom:0.75rem;">
                 Automatically normalized to transparent PNG and locked onto every slide.
               </div>
-              <input type="file" id="logo-file-input" accept="image/png,image/jpeg,image/webp" style="margin-bottom:0.75rem;" />
+              <input type="file" id="logo-file-input" accept="image/png,image/jpeg" style="margin-bottom:0.75rem;" />
               <div style="display:flex;gap:0.5rem;justify-content:center;flex-wrap:wrap;">
                 <button type="button" class="btn btn-primary btn-sm" id="btn-upload-logo">Upload New Logo</button>
                 <button type="button" class="btn btn-outline btn-sm" id="btn-reset-logo">Restore Placeholder Crest</button>
@@ -469,35 +469,36 @@
     }
 
     async function loadBank() {
-      const res = await fetch("/api/syllabus");
+      const res = await fetch("/api/catalog");
       adminState.bank = await res.json();
       applyInstForm(adminState.bank.institution);
       populateSelectors();
     }
 
-    el.btnUploadLogo.addEventListener("click", () => {
+    el.btnUploadLogo.addEventListener("click", async () => {
       const file = el.logoFileInput.files?.[0];
       if (!file) {
-        showBanner(el.logoStatus, "Please choose an image file first.", true);
+        showBanner(el.logoStatus, "Please choose a PNG or JPG image first.", true);
         return;
       }
-      const reader = new FileReader();
-      reader.onload = async () => {
-        try {
-          const res = await fetch("/api/logo", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ filename: file.name, data_url: reader.result }),
-          });
-          const data = await res.json();
-          if (!res.ok) throw new Error(data.detail || "Upload failed");
-          refreshLogos();
-          showBanner(el.logoStatus, `Logo updated (${data.width}x${data.height} PNG).`);
-        } catch (err) {
-          showBanner(el.logoStatus, err.message, true);
-        }
-      };
-      reader.readAsDataURL(file);
+      if (file.size > 2 * 1024 * 1024) {
+        showBanner(el.logoStatus, "Logo file must be 2 MB or smaller.", true);
+        return;
+      }
+      const formData = new FormData();
+      formData.append("file", file);
+      try {
+        const res = await fetch("/api/admin/logo", {
+          method: "POST",
+          body: formData,
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.detail || "Upload failed");
+        refreshLogos();
+        showBanner(el.logoStatus, `Logo updated (${data.width}x${data.height} PNG).`);
+      } catch (err) {
+        showBanner(el.logoStatus, err.message, true);
+      }
     });
 
     el.btnResetLogo.addEventListener("click", async () => {
@@ -664,16 +665,27 @@
       };
 
       const editingId = el.editingTopicId.value;
-      const url = editingId
-        ? `/api/courses/${adminState.courseId}/units/${adminState.unitId}/topics/${editingId}`
-        : `/api/courses/${adminState.courseId}/units/${adminState.unitId}/topics`;
-      const method = editingId ? "PUT" : "POST";
-
-      const res = await fetch(url, {
-        method,
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(payload),
-      });
+      let res;
+      if (editingId) {
+        res = await fetch(
+          `/api/courses/${adminState.courseId}/units/${adminState.unitId}/topics/${editingId}`,
+          {
+            method: "PUT",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(payload),
+          }
+        );
+      } else {
+        res = await fetch("/api/admin/topic", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            course_id: adminState.courseId,
+            unit_id: adminState.unitId,
+            ...payload,
+          }),
+        });
+      }
 
       if (res.ok) {
         await loadBank();

@@ -136,6 +136,15 @@
               </div>
 
               <div class="field">
+                <label for="deck-preset">Deck Preset</label>
+                <select id="deck-preset">
+                  <option value="standard" selected>Standard (Title + Agenda + Slides + Summary)</option>
+                  <option value="compact">Compact (Title + Sub-point Slides Only)</option>
+                  <option value="detailed">Detailed (Full Unit Dividers + 4 Bullets/Slide)</option>
+                </select>
+              </div>
+
+              <div class="field">
                 <label for="max-per-slide">Max Bullets per Sub-point Slide</label>
                 <select id="max-per-slide">
                   <option value="4">4 bullets per slide (Spacious)</option>
@@ -212,6 +221,7 @@
       lectureTitle: document.getElementById("lecture-title"),
       instructorName: document.getElementById("instructor-name"),
       lectureDate: document.getElementById("lecture-date"),
+      deckPreset: document.getElementById("deck-preset"),
       maxPerSlide: document.getElementById("max-per-slide"),
       optAgenda: document.getElementById("opt-agenda"),
       optDividers: document.getElementById("opt-dividers"),
@@ -559,8 +569,8 @@
 
     async function loadSyllabus() {
       try {
-        const res = await fetch("/api/syllabus");
-        if (!res.ok) throw new Error("Failed to load syllabus bank");
+        const res = await fetch("/api/catalog");
+        if (!res.ok) throw new Error("Failed to load syllabus catalog");
         state.bank = await res.json();
         applyBranding(state.bank.institution);
         populateCourseSelect();
@@ -623,29 +633,58 @@
       els.compileStatus.className = "status-banner";
 
       try {
-        const payload = {
-          course_id: course.id,
-          selected_subpoint_ids: Array.from(state.selectedIds),
-          lecture_title: els.lectureTitle.value.trim(),
-          instructor_name: els.instructorName.value.trim() || "Faculty Member",
-          lecture_date: els.lectureDate.value,
-          include_agenda: els.optAgenda.checked,
-          include_unit_dividers: els.optDividers.checked,
-          include_summary: els.optSummary.checked,
-          include_details: els.optDetails.checked,
-          max_bullets_per_slide: parseInt(els.maxPerSlide.value, 10) || 5,
-          custom_bullets: els.customBullets.value
-            .split(/\r?\n/)
-            .map((line) => line.trim())
-            .filter(Boolean),
-          custom_notes: els.customNotes.value.trim(),
-        };
+        const selectedTopicIds = new Set();
+        (course.units || []).forEach((u) =>
+          (u.topics || []).forEach((t) => {
+            if ((t.subpoints || []).some((sp) => state.selectedIds.has(sp.id))) {
+              selectedTopicIds.add(t.id);
+            }
+          })
+        );
 
-        const res = await fetch("/api/compile", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(payload),
-        });
+        const customBulletsList = els.customBullets.value
+          .split(/\r?\n/)
+          .map((line) => line.trim())
+          .filter(Boolean);
+
+        let res;
+        if (selectedTopicIds.size === 1) {
+          const [onlyTopicId] = Array.from(selectedTopicIds);
+          res = await fetch("/api/generate-deck", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              topic_id: onlyTopicId,
+              faculty_name: els.instructorName.value.trim() || "Faculty Member",
+              selected_point_ids: Array.from(state.selectedIds),
+              custom_title: els.lectureTitle.value.trim(),
+              custom_bullets: customBulletsList,
+              deck_preset: els.deckPreset.value || "standard",
+              lecture_date: els.lectureDate.value,
+              custom_notes: els.customNotes.value.trim(),
+            }),
+          });
+        } else {
+          const payload = {
+            course_id: course.id,
+            selected_subpoint_ids: Array.from(state.selectedIds),
+            lecture_title: els.lectureTitle.value.trim(),
+            instructor_name: els.instructorName.value.trim() || "Faculty Member",
+            lecture_date: els.lectureDate.value,
+            include_agenda: els.optAgenda.checked,
+            include_unit_dividers: els.optDividers.checked,
+            include_summary: els.optSummary.checked,
+            include_details: els.optDetails.checked,
+            max_bullets_per_slide: parseInt(els.maxPerSlide.value, 10) || 5,
+            custom_bullets: customBulletsList,
+            custom_notes: els.customNotes.value.trim(),
+          };
+          res = await fetch("/api/compile", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(payload),
+          });
+        }
 
         if (!res.ok) {
           const errBody = await res.json().catch(() => ({}));
