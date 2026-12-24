@@ -49,9 +49,26 @@ app = FastAPI(
 # Data persistence & lookup helpers
 # ---------------------------------------------------------------------------
 
+DEFAULT_EMPTY_BANK: dict[str, Any] = {
+    "institution": {
+        "name": "SlideVault Institution",
+        "department": "Academic Department",
+        "tagline": "Brand-Locked Academic Slide System",
+        "primary_color": "#1D4ED8",
+        "accent_color": "#059669",
+        "surface_color": "#F8FAFC",
+        "text_color": "#0F294A",
+        "footer_text": "Official Lecture Material",
+    },
+    "courses": [],
+}
+
+
 def _load_bank() -> dict[str, Any]:
     if not DATA_PATH.exists():
-        raise HTTPException(status_code=500, detail="syllabus_bank.json not found.")
+        empty_bank = json.loads(json.dumps(DEFAULT_EMPTY_BANK))
+        _save_bank(empty_bank)
+        return empty_bank
     with DATA_PATH.open("r", encoding="utf-8") as f:
         return json.load(f)
 

@@ -15,7 +15,7 @@ brand-locked-slide-compiler/
 │   ├── app.py               # FastAPI server, static UI, catalog/admin APIs & .pptx FileResponse
 │   └── pptx_compiler.py     # 16:9 python-pptx compiler (#FFFFFF, #2563EB, #ECFDF5/#10B981)
 ├── data/
-│   └── syllabus_bank.json   # Pre-loaded Machine Learning & Data Structures syllabus bank
+│   └── syllabus_bank.json   # Empty local bank until you import docs or add courses in Admin Bank
 ├── assets/
 │   ├── generate_logo.py     # Internal logo reset helper used by /api/logo/reset
 │   └── college_logo.png     # Official institutional logo embedded on Title & Content slides
@@ -62,14 +62,14 @@ uvicorn backend.app:app --reload
 
 ## 60-Second Offline Demo
 
-1. **Launch & Verify Offline Mode (10s)**
-   Open `http://127.0.0.1:8000/` in your browser. Notice the **Offline Ready** badge in the top header and the white/blue/faint-green **SlideVault** interface.
-2. **Pick Topic & Sub-points (20s)**
-   - In the left panel, choose **AI501 — Machine Learning → Unit 1 → Linear Regression & Gradient Optimization**.
-   - Enter a **Faculty Name** (e.g., `Prof. Ankita Bandal`) and select the **Full Lecture** preset pill.
-   - Click any sub-point card in the center area to toggle its faint-green selection highlight, or open **+ Add 1 Custom Slide** to add one-off lecture bullets.
+1. **Launch & Verify Empty-State Offline Mode (10s)**
+   Open `http://127.0.0.1:8001/` in your browser. SlideVault starts with an empty bank (`courses: []`) and opens directly in **Import Doc** mode with the **Offline Ready** badge.
+2. **Import Your Own Lecture File (20s)**
+   - Upload any local `.pptx`, `.pdf`, `.docx`, or `.md` file via **Import Doc** (or add your own courses/topics in **Admin Bank** at `/admin.html`).
+   - Toggle Main Point / Sub-point checkboxes, Keep/Skip extracted images, drag-and-drop or Promote/Demote nodes, or use **Pull from Doc** to recover missing sections.
+   - Enter **Faculty Name**, choose a **Deck Preset** (**Full Lecture** / **Revision** / **Lab Briefing**), and optionally add a custom slide.
 3. **Compile & Inspect Deck (15s)**
-   - Check the live **Slide Order Preview** and locked footer (`Department | Course Code | Topic | Faculty Name`) on the right.
-   - Click **Generate Branded PPTX** to download the `.pptx` file immediately. Open it in PowerPoint / LibreOffice to inspect the centered Title logo, top-right corner logo on content slides, `#2563EB` header bars, `#ECFDF5`/`#10B981` formula callouts, and speaker notes.
+   - Check the live **Slide Order Preview** and locked footer (`Department | Course | Topic | Faculty | Slide X of Y`) on the right.
+   - Click **Generate Branded PPTX** to download the `.pptx` file immediately.
 4. **Admin Bank Customization (15s)**
-   - Click **Admin Bank** (`http://127.0.0.1:8000/admin.html`) to test instant local logo preview/upload (`POST /api/admin/logo`) or add a new Course / Unit / Topic directly into `data/syllabus_bank.json` (`POST /api/admin/topic`).
+   - Click **Admin Bank** (`http://127.0.0.1:8001/admin.html`) to upload your official `college_logo.png` (`POST /api/admin/logo`) or add Courses, Units, Topics, and Sub-points into `data/syllabus_bank.json` (`POST /api/admin/topic`).

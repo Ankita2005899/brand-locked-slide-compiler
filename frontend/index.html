@@ -84,11 +84,11 @@
               <div class="form-row">
                 <div class="field" style="margin-bottom:0.6rem;">
                   <label for="import-course-code">Course Code</label>
-                  <input type="text" id="import-course-code" value="LEC101" placeholder="e.g., CS301" />
+                  <input type="text" id="import-course-code" value="" placeholder="e.g., CS301" />
                 </div>
                 <div class="field" style="margin-bottom:0.6rem;">
                   <label for="import-department">Department</label>
-                  <input type="text" id="import-department" value="Department of CSE" placeholder="Department" />
+                  <input type="text" id="import-department" value="" placeholder="e.g., Department of CSE" />
                 </div>
               </div>
             </div>
@@ -100,7 +100,7 @@
 
             <div class="field">
               <label for="faculty-name">Faculty Name</label>
-              <input type="text" id="faculty-name" value="Prof. Ankita Bandal" placeholder="Enter instructor name" required />
+              <input type="text" id="faculty-name" value="" placeholder="Enter instructor name" required />
             </div>
 
             <div class="field">
@@ -1028,8 +1028,8 @@
       const data = state.topicPayload;
       if (!data) {
         els.topicHeading.textContent = "2. Select Sub-point Slides";
-        els.topicObjective.textContent = "No topic available in this unit.";
-        els.subpointCards.innerHTML = `<p class="muted">Add a topic in Admin Bank to begin.</p>`;
+        els.topicObjective.textContent = "Your Syllabus Bank is currently empty.";
+        els.subpointCards.innerHTML = `<p class="muted">No preloaded lecture data. Switch to <strong>Import Doc</strong> to parse your own <code>.pptx</code>, <code>.pdf</code>, <code>.docx</code>, or <code>.md</code> file, or add courses in <a href="/admin.html">Admin Bank</a>.</p>`;
         updateSummary();
         return;
       }
@@ -1244,6 +1244,9 @@
         state.catalog = await res.json();
         applyInstHeader(state.catalog.institution);
         populateCourses();
+        if (!state.catalog.courses || state.catalog.courses.length === 0) {
+          switchMode("import");
+        }
       } catch (err) {
         els.subpointCards.innerHTML = `<p class="muted" style="color:var(--danger);">${escapeHtml(err.message)}</p>`;
       }
