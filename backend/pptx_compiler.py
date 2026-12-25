@@ -76,7 +76,7 @@ BODY_PT_PRIMARY = 18
 BODY_PT_COMPACT = 17
 FOOTER_PT = 12
 
-CHARS_PER_LINE = 68
+CHARS_PER_LINE = 64
 MAX_BULLET_CHARS = 240
 MAX_LINES_WITH_CALLOUT = 10
 MAX_LINES_NO_CALLOUT = 13
@@ -639,11 +639,18 @@ def _chunk_list(items: list[Any], chunk_size: int) -> list[list[Any]]:
     return [items[i : i + size] for i in range(0, len(items), size)]
 
 
+def _clean_heading_text(raw: str) -> str:
+    """Strip PDF running headers like 'Page | 1 Dr.Sujatha Rao' from headings, captions, and footers."""
+    s = re.sub(r"\s*Page\s*\|\s*\d+.*$", "", (raw or ""), flags=re.IGNORECASE).strip()
+    return s or (raw or "").strip()
+
+
 def _friendly_image_caption(img_path: Path, idx: int, slide_heading: str) -> str:
+    clean_h = _clean_heading_text(slide_heading)
     stem = img_path.stem.replace("_", " ").replace("-", " ").strip()
     if stem.lower().startswith(("slide ", "page ", "img ")):
-        return f"Figure {idx}: {slide_heading[:42]}"
-    return f"Figure {idx}: {stem[:42]}"
+        return f"Figure {idx}: {clean_h[:46]}"
+    return f"Figure {idx}: {stem[:46]}"
 
 
 def _render_bullet_card_slide(
@@ -775,10 +782,20 @@ def _render_bullet_card_slide(
         )
         ltf = lb.text_frame
         ltf.word_wrap = True
-        b_pt = BODY_PT_PRIMARY if len(bullets) <= 3 else BODY_PT_COMPACT
+        # Fit font size cleanly to available vertical budget above callout bar so bullets never overlap callout
+        est_lines = sum(
+            _estimate_lines(f"{(step_prefix + ' 1: ') if step_prefix else '•  '}{b}", chars_per_line=50)
+            for b in bullets
+        )
+        if est_lines <= 6 and len(bullets) <= 3:
+            b_pt, p_gap = BODY_PT_PRIMARY, 10
+        elif est_lines <= 8:
+            b_pt, p_gap = 15, 7
+        else:
+            b_pt, p_gap = 13.5, 5
         for idx_b, b_txt in enumerate(bullets):
             p = ltf.paragraphs[0] if idx_b == 0 else ltf.add_paragraph()
-            p.space_after = Pt(12 if len(bullets) <= 3 else 8)
+            p.space_after = Pt(p_gap)
             r = p.add_run()
             prefix = f"{step_prefix} {start_index + idx_b}: " if step_prefix else "•  "
             r.text = f"{prefix}{b_txt}"
@@ -1715,17 +1732,35 @@ def compile_lecture_pptx(
             opener_bullets: list[str] = []
             seen_op: set[str] = set()
             for t_obj in topics[:4]:
-                t_lbl = _clean_cover_title(t_obj.get("title", "Topic"))
+                t_lbl = _clean_heading_text(t_obj.get("title", "Topic"))
                 if t_lbl and t_lbl.lower() not in seen_op:
                     seen_op.add(t_lbl.lower())
                     opener_bullets.append(t_lbl)
             if len(opener_bullets) < 4:
                 for t_obj in topics:
                     for sp_obj in t_obj.get("subpoints", []):
-                        sp_lbl = _clean_cover_title(sp_obj.get("slide_title") or sp_obj.get("label") or "")
+                        sp_lbl = _clean_heading_text(sp_obj.get("slide_title") or sp_obj.get("label") or "")
                         if sp_lbl and sp_lbl.lower() not in seen_op:
                             seen_op.add(sp_lbl.lower())
                             opener_bullets.append(sp_lbl)
+                        if len(opener_bullets) >= 4:
+                            break
+                    if len(opener_bullets) >= 4:
+                        break
+            if len(opener_bullets) < 4:
+                for t_obj in topics:
+                    for sp_obj in t_obj.get("subpoints", []):
+                        for b_raw in (sp_obj.get("bullets") or []):
+                            b_clean = _clean_heading_text(str(b_raw)).strip()
+                            if (
+                                len(b_clean) >= 16
+                                and not b_clean.endswith(("...", "…"))
+                                and b_clean.lower() not in seen_op
+                            ):
+                                seen_op.add(b_clean.lower())
+                                opener_bullets.append(b_clean)
+                            if len(opener_bullets) >= 4:
+                                break
                         if len(opener_bullets) >= 4:
                             break
                     if len(opener_bullets) >= 4:
@@ -1739,7 +1774,7 @@ def compile_lecture_pptx(
                 department=department,
                 subtitle_meta=f"{faculty_name}  |  Chapter Overview",
                 pill_label=f"UNIT {unit_num} • CHAPTER OVERVIEW",
-                heading=_clean_cover_title(unit_title) or chapter_name,
+                heading=_clean_heading_text(unit_title) or chapter_name,
                 badge_label=f"Unit {unit_num}",
                 bullets=opener_bullets or [chapter_name],
                 start_index=1,
@@ -1754,22 +1789,29 @@ def compile_lecture_pptx(
             footer_slides.append((div_slide, chapter_name, False))
 
         for topic in topics:
-            topic_title = topic.get("title", "Topic")
+            topic_title = _clean_heading_text(topic.get("title", "Topic"))
             objective = (topic.get("learning_objective") or "").strip()
 
             for sp in topic.get("subpoints", []):
                 raw_bullets = sp.get("bullets") or ([sp["text"]] if sp.get("text") else [])
-                formula_or_note = (sp.get("formula_or_note") or "").strip()
+                formula_or_note = re.sub(
+                    r"^\s*Key Takeaway:\s*",
+                    "",
+                    (sp.get("formula_or_note") or "").strip(),
+                    flags=re.IGNORECASE,
+                ).strip()
                 show_callout = bool(formula_or_note) and include_details
-                slide_heading = (sp.get("slide_title") or sp.get("label") or topic_title).strip()
-                sp_label = (sp.get("label") or "").strip()
+                slide_heading = _clean_heading_text((sp.get("slide_title") or sp.get("label") or topic_title).strip())
+                sp_label = _clean_heading_text((sp.get("label") or "").strip())
                 sp_images = [Path(p) for p in sp.get("image_paths", []) if Path(p).exists()]
 
+                has_real_cc = course_code.upper() not in ("", "COURSE", "LECTURE", "DOC", "PDF")
+                per_slide_cap = min(bullet_cap, 4)
                 bullet_pages, was_truncated = _paginate_bullets(
                     raw_bullets,
-                    max_bullets_per_slide=bullet_cap,
+                    max_bullets_per_slide=per_slide_cap,
                     has_callout=show_callout,
-                    chars_per_line=56 if sp_images else CHARS_PER_LINE,
+                    chars_per_line=52 if sp_images else CHARS_PER_LINE,
                 )
 
                 note_parts = [f"Topic: {topic_title} ({preset_badges[preset]})"]
@@ -1781,11 +1823,16 @@ def compile_lecture_pptx(
                     note_parts.append("Full Bullet Reference:\n" + "\n".join(f"- {b}" for b in raw_bullets))
                 full_speaker_note = "\n\n".join(note_parts)
 
-                step_tag = "STEP" if preset == "practical" else ("R" if preset == "revision" else "")
+                step_tag = "Step" if preset == "practical" else ("Recall" if preset == "revision" else "")
                 callout_lbl = (
                     "Formula / Reference"
                     if ("=" in formula_or_note and preset != "practical")
                     else theme["callout_heading"]
+                )
+                pill_lbl = (
+                    f"{preset_badges[preset]} • {course_code.upper()}"
+                    if has_real_cc
+                    else preset_badges[preset]
                 )
 
                 running_idx = 1
@@ -1802,7 +1849,7 @@ def compile_lecture_pptx(
                         institution_name=inst_name,
                         department=department,
                         subtitle_meta=f"{faculty_name}  |  {preset_badges[preset].title()}",
-                        pill_label=f"{preset.upper()} • {course_code}",
+                        pill_label=pill_lbl,
                         heading=heading,
                         badge_label=sp_label,
                         bullets=b_chunk,
@@ -1942,12 +1989,19 @@ def compile_lecture_pptx(
             p.space_after = Pt(12)
             r = p.add_run()
             sp = item["sp"]
-            if preset == "revision" and sp.get("formula_or_note"):
-                r.text = f"◆  {sp.get('label')}: {sp.get('formula_or_note')}"
+            sp_lbl_clean = _clean_heading_text(sp.get("slide_title") or sp.get("label") or "")
+            sp_note_clean = re.sub(
+                r"^\s*Key Takeaway:\s*",
+                "",
+                (sp.get("formula_or_note") or "").strip(),
+                flags=re.IGNORECASE,
+            ).strip()
+            if preset == "revision" and sp_note_clean:
+                r.text = f"◆  {sp_lbl_clean}: {sp_note_clean}"
             elif preset == "practical":
-                r.text = f"[ ]  Step {idx + 1}: {sp.get('slide_title') or sp.get('label', '')}"
+                r.text = f"[ ]  Step {idx + 1}: {sp_lbl_clean}"
             else:
-                r.text = f"•  {sp.get('slide_title') or sp.get('label', '')}"
+                r.text = f"•  {sp_lbl_clean}"
             r.font.name = FONT_BODY
             r.font.size = Pt(BODY_PT_COMPACT)
             r.font.color.rgb = t_dark if theme.get("header_is_light") else TEXT_BODY
@@ -2007,7 +2061,7 @@ def compile_lecture_pptx(
             sum_slide,
             f"{closing_heading}\nPreset: {preset_badges[preset]}\nNotes: {notes_text}",
         )
-        footer_slides.append((sum_slide, primary_topic_label, False))
+        footer_slides.append((sum_slide, _clean_heading_text(primary_topic_label), False))
 
     # Slim editorial footer across every content & closing slide
     total_slides = len(prs.slides)

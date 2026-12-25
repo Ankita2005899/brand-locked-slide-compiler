@@ -970,6 +970,9 @@ def _simplify_sentences_to_bullets(sentences: list[str], limit: int = 4, max_cha
             continue
         if re.search(r"\bpage\s*\|\s*\d+\b", txt, re.IGNORECASE):
             continue
+        # Skip institutional course-header admin lines (Course Code: ..., Class: ..., Dept of ...)
+        if re.search(r"\b(?:course\s+code\s*:|class\s*:\s*(?:ty|sy|fy|be|b\.?tech)|department\s+of\s+artificial)\b", txt, re.IGNORECASE):
+            continue
         # Strip leading numbered heading like '4. Error Performance in Hopfield Networks ' if stuck onto prose
         txt = re.sub(r"^\d+(?:\.\d+)*[.)]\s+", "", txt).strip()
         if skip_low and txt.lower().startswith(skip_low) and len(txt) > len(skip_low) + 15:
@@ -977,7 +980,10 @@ def _simplify_sentences_to_bullets(sentences: list[str], limit: int = 4, max_cha
         if skip_low and txt.lower() == skip_low:
             continue
 
-        raw_parts = re.split(r"(?<!\b\d)(?<!\b\d\d)(?<!\bFig)(?<!\bEq)(?<!\bDr)(?<!\bProf)(?<!\be\.g)(?<!\bi\.e)(?<=[.!?])\s+", txt)
+        raw_parts = re.split(
+            r"(?<!\b\d\.)(?<!\b\d\d\.)(?<!\bFig\.)(?<!\bEq\.)(?<!\bDr\.)(?<!\bProf\.)(?<!\be\.g\.)(?<!\bi\.e\.)(?<=[.!?])\s+",
+            txt,
+        )
         for part in raw_parts:
             p = part.strip()
             if not p or len(p) < 18:
@@ -986,28 +992,33 @@ def _simplify_sentences_to_bullets(sentences: list[str], limit: int = 4, max_cha
                 continue
             raw_candidates.append(p)
 
-    # Merge tiny (< 38 char) lead-in sentences with the next sentence so no sparse filler bullet appears alone
+    # Merge tiny (< 40 char) lead-in sentences with the next sentence so no sparse filler bullet appears alone
     coalesced: list[str] = []
     i = 0
     while i < len(raw_candidates):
         cur = raw_candidates[i]
-        if len(cur) < 38 and i + 1 < len(raw_candidates):
+        if len(cur) < 40 and i + 1 < len(raw_candidates):
             coalesced.append(f"{cur} {raw_candidates[i + 1]}")
             i += 2
         else:
             coalesced.append(cur)
             i += 1
 
+    effective_max = max(max_chars, 210)
     for p in coalesced:
-        if len(p) > max_chars:
-            sub_parts = [sp.strip() for sp in re.split(r";\s+|,\s+(?=(?:where|which|while|because|and therefore|so that|whereas)\b)", p) if len(sp.strip()) >= 20]
+        p = re.sub(r"\s+Reading the figure\.?$", "", p, flags=re.IGNORECASE).strip()
+        if not p or len(p) < 18:
+            continue
+        if len(p) > effective_max:
+            sub_parts = [sp.strip() for sp in re.split(r";\s+|,\s+(?=(?:where|which|while|because|and therefore|so that|whereas)\b)", p) if len(sp.strip()) >= 22]
             pieces = sub_parts if sub_parts else [p]
         else:
             pieces = [p]
 
         for cand in pieces:
-            if len(cand) > max_chars:
-                cand = cand[: max_chars - 3].rsplit(" ", 1)[0].rstrip(" ,;:") + "..."
+            cand = re.sub(r"\s+Reading the figure\.?$", "", cand, flags=re.IGNORECASE).strip()
+            if len(cand) > effective_max:
+                cand = cand[: effective_max - 3].rsplit(" ", 1)[0].rstrip(" ,;:") + "..."
             key = cand.lower()
             if key in seen or any(existing.startswith(key[:40]) or key.startswith(existing[:40]) for existing in seen):
                 continue
@@ -1210,18 +1221,19 @@ def enrich_subpoints_for_deck(
                     if p and p not in chosen_img_paths:
                         chosen_img_paths.append(p)
 
-        # Make sure callout/takeaway note is concise & non-redundant
+        # Clean PDF running page headers and format concise non-redundant takeaway
+        clean_heading_str = re.sub(r"\s*Page\s*\|\s*\d+.*$", "", heading, flags=re.IGNORECASE).strip() or heading
         clean_note = note_text
         if not clean_note or clean_note.startswith(("PDF Page", "Source:")):
-            takeaway_src = bullets[-1] if len(bullets) >= 2 else (clean_heading or heading)
-            clean_note = f"Key Takeaway: {takeaway_src[:110]}"
+            takeaway_src = bullets[-1] if len(bullets) >= 2 else (clean_heading or clean_heading_str)
+            clean_note = re.sub(r"^\s*Key Takeaway:\s*", "", takeaway_src, flags=re.IGNORECASE).strip()
 
         enriched_out.append(
             {
                 "id": sp.get("id"),
-                "label": sp.get("label", heading[:58]),
-                "slide_title": heading if "unit contents" not in heading.lower() else f"Core Topics — {cached_doc.get('title', 'Unit Overview')}",
-                "bullets": bullets[:4] or [heading],
+                "label": sp.get("label", clean_heading_str[:58]),
+                "slide_title": clean_heading_str if "unit contents" not in clean_heading_str.lower() else f"Core Topics — {cached_doc.get('title', 'Unit Overview')}",
+                "bullets": bullets[:4] or [clean_heading_str],
                 "formula_or_note": clean_note,
                 "image_paths": chosen_img_paths,
             }

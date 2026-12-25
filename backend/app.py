@@ -625,7 +625,12 @@ def _prepare_deck_inputs(
             unique_focus = []
             for ft in filtered_topics:
                 for sp in ft.get("subpoints", []):
-                    t_cand = (sp.get("slide_title") or ft.get("title") or "").strip()
+                    t_cand = re.sub(
+                        r"\s*Page\s*\|\s*\d+.*$",
+                        "",
+                        (sp.get("slide_title") or ft.get("title") or "").strip(),
+                        flags=re.IGNORECASE,
+                    ).strip()
                     if t_cand and t_cand not in unique_focus:
                         unique_focus.append(t_cand)
             if len(unique_focus) == 1:
